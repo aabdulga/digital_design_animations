@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -111,13 +111,14 @@
     if (t === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', t);
     document.querySelectorAll('.theme button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.t === t ? 'true' : 'false'); });
-    try { localStorage.setItem('dd-theme', t); } catch (e) {}
+    try { localStorage.setItem('dd-theme-v2', t); } catch (e) {}
     sendTheme();
   }
   document.querySelectorAll('.theme button').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.t); }); });
   view.addEventListener('load', sendTheme);
-  var saved = 'system';
-  try { saved = localStorage.getItem('dd-theme') || 'system'; } catch (e) {}
+  /* light is the default; a choice made with these buttons is remembered */
+  var saved = 'light';
+  try { saved = localStorage.getItem('dd-theme-v2') || 'light'; } catch (e) {}
   setTheme(saved);
   show();
 })();

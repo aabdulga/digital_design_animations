@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SRAM &amp; DRAM</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* Page-specific: mode tabs, the run bar, and the SVG vocabulary of the memory array.
+     Colors: 1 / high voltage = --hi, word line and address = --ctrl, write data = --box, lost bit = --warn. */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs .btn.on { background: var(--hi-soft); border-color: var(--hi); color: var(--hi); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  .bar .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .bar .grp > span { font-size: .78rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+  .seg button {
+    min-width: 36px; padding: 4px 6px; font-family: var(--mono); font-size: .85rem; font-weight: 600; line-height: 1.2;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer;
+  }
+  .seg button small { display: block; font-size: .62rem; font-weight: 500; color: var(--muted); }
+  .seg button.on { background: var(--ctrl-soft); border-color: var(--ctrl); color: var(--ctrl); }
+  .seg.wd button { color: var(--zero); }
+  .seg.wd button.on { background: var(--hi-soft); border-color: var(--hi); color: var(--hi); }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; cursor: pointer; user-select: none; }
+  .chk input { accent-color: var(--hi); }
+  .vsep { width: 1px; align-self: stretch; background: var(--line); }
+  .dram-only { display: none !important; }
+  body.m-dram .dram-only { display: flex !important; }
+  .mem-top { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .mem-top { grid-template-columns: minmax(0, 1fr); } }
+  .panel h2.live { text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--fg); }
+  svg.mem { display: block; width: 100%; height: auto; user-select: none; font-family: var(--mono); }
+  #scope { width: 100%; height: 150px; display: block; }
+  ol#steps { margin: 0 0 10px; padding-left: 22px; font-size: .88rem; line-height: 1.65; color: var(--muted); }
+  ol#steps li.done::marker { color: var(--ctrl); }
+  ol#steps li.cur { color: var(--fg); font-weight: 600; }
+  ol#steps li.cur::marker { color: var(--hi); }
+  #desc { font-size: .92rem; margin: 0; }
+  #hint { font-size: .85rem; color: var(--ctrl); margin: 8px 0 0; min-height: 1em; }
+  #toast { display: none; margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+           border: 1px solid var(--warn); color: var(--warn); font-size: .88rem; }
+  .legend i.wr { background: var(--box); }
+  /* svg text */
+  .mem .lbl { fill: var(--muted); font: 600 12px var(--sans); }
+  .mem .tiny { fill: var(--muted); font: 500 9.5px var(--mono); }
+  .mem .tiny2 { fill: var(--muted); font: 500 10.5px var(--sans); }
+  .mem .bitt { font: 600 14px var(--mono); fill: var(--fg); }
+  .mem .dect { fill: var(--fg); font: 600 18px var(--mono); }
+  .mem .dect2 { fill: var(--muted); font: 600 11px var(--sans); letter-spacing: 1.5px; }
+  .mem .wire { stroke: var(--wire); stroke-width: 1.5; }
+  .mem .wlbase { stroke: var(--line); stroke-width: 2; }
+  .mem .wlon { stroke: var(--ctrl); stroke-width: 3; stroke-linecap: round; }
+  .mem .bl { stroke-width: 3; }
+  .mem .stub { stroke-width: 1.5; }
+  .mem .word { font: 600 14px var(--mono); fill: var(--fg); }
+  .mem .cellt { font: 600 15px var(--mono); }
+  .mem .boxt { font: 500 10px var(--sans); fill: var(--fg); }
+  .mem .rowhit { fill: transparent; cursor: pointer; }
+  .mem .zl { fill: var(--muted); font: 500 11px var(--sans); }
+  .mem .zv { font: 600 13px var(--mono); fill: var(--fg); }
+  .mem .zt { font: 600 12px var(--mono); }
+  /* block view: the 8 words inside the memory symbol */
+  #blk .wrow { fill: var(--bg); stroke: var(--line); stroke-width: 1; transition: fill .2s, stroke .2s; }
+  #blk .wrow.sel { fill: var(--ctrl-soft); stroke: var(--ctrl); }
+  #blk .wrow.act { fill: var(--hi-soft); stroke: var(--hi); stroke-width: 1.6; }
+  #blk .wrow.lost { stroke: var(--warn); }
+  #blk .wtxt { font-size: 11px; }
+  #blk .wtxt.lost { fill: var(--warn); }
+</style>
+</head>
+<body class="m-general">
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#memory">← All components</a>
+    <p class="kicker">Memory</p>
+    <h1>SRAM &amp; DRAM: Inside an 8 × 4 Memory</h1>
+    <p>Eight 4-bit words in a grid of cells. A 3-bit address drives a 3:8 decoder that raises one word line, and each column shares a bit line. Compare the general idea with real SRAM (6 transistors per bit) and DRAM (1 transistor + 1 capacitor, refreshed).</p>
+  </header>
+
+  <section class="panel blockview">
+    <div>
+      <h2>Block view</h2>
+      <svg id="blk" class="sch" viewBox="0 0 420 300" width="420" height="300" role="img"
+           aria-label="Memory symbol: a 3-bit address and WE enter on the left, 4-bit write data WD at the top, 4-bit read data RD leaves on the right. The eight stored words are shown inside."></svg>
+    </div>
+    <div class="say">
+      <h2>What it does</h2>
+      <p>Stores eight 4-bit words. The address picks one word: a read copies it to RD, a write (WE = 1) replaces it with WD.</p>
+      <div class="fn" id="bfn"></div>
+      <div class="row"><button class="btn primary" id="bplay" type="button">Animate a read ⏵</button></div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs" aria-label="Cell type">
+    <button class="btn on" type="button" data-mode="general">General idea</button>
+    <button class="btn" type="button" data-mode="sram">SRAM</button>
+    <button class="btn" type="button" data-mode="dram">DRAM</button>
+  </nav>
+
+  <section class="panel bar">
+    <div class="grp"><span>Address</span><div id="addrBtns" class="seg"></div></div>
+    <div class="grp"><span>WD</span><div id="wdBtns" class="seg wd"></div></div>
+    <div class="grp"><button id="btnRead" class="btn primary" type="button">Read</button><button id="btnWrite" class="btn" type="button">Write</button></div>
+    <div class="vsep"></div>
+    <div class="grp"><label class="chk"><input type="checkbox" id="stepChk"> Step by step</label><button id="btnNext" class="btn" type="button" disabled>Next step →</button></div>
+    <div class="grp"><button id="btnPause" class="btn" type="button">Pause</button>
+      <select id="speedSel" aria-label="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <button id="btnReset" class="btn" type="button">↻ Reset</button></div>
+    <div class="vsep dram-only"></div>
+    <div class="grp dram-only"><label class="chk"><input type="checkbox" id="refChk" checked> Auto refresh</label><button id="btnRefOne" class="btn" type="button">Refresh next row</button></div>
+  </section>
+
+  <div class="mem-top">
+    <section class="panel">
+      <h2 id="arrTitle">Memory array</h2>
+      <svg id="arr" class="mem" viewBox="0 0 960 700" role="img" aria-label="8 by 4 memory array"></svg>
+      <div class="legend" style="margin-top:8px">
+        <span><i class="hi"></i>1 / high voltage</span><span><i class="lo"></i>0 / low voltage</span>
+        <span><i class="ctrl"></i>active word line</span><span><i class="wr"></i>write data</span>
+        <span>Click a row to pick its address · click a cell to look inside it</span>
+      </div>
+    </section>
+    <section class="panel">
+      <h2 class="live" id="opTitle">Idle</h2>
+      <ol id="steps"></ol>
+      <p id="desc"></p>
+      <p id="hint"></p>
+      <div id="toast"></div>
+    </section>
+  </div>
+
+  <div class="split">
+    <section class="panel">
+      <h2 id="zoomTitle">Inside one cell</h2>
+      <svg id="zoom" class="mem" viewBox="0 0 440 330"></svg>
+      <p class="note" id="zoomCap"></p>
+    </section>
+    <section class="panel">
+      <h2>Signals (selected cell, last 10 s)</h2>
+      <canvas id="scope"></canvas>
+    </section>
+  </div>
+
+  <section class="notes">
+    <div><h3>One row is one word</h3><p>The decoder raises exactly one word line, so all 4 cells of that row connect to their bit lines together.</p></div>
+    <div><h3>SRAM holds, DRAM leaks</h3><p>SRAM's cross-coupled inverters keep the bit while power is on. A DRAM capacitor leaks, so every row must be refreshed.</p></div>
+    <div><h3>Size versus speed</h3><p>A DRAM cell is 1 transistor + 1 capacitor, so it packs far more bits per chip. SRAM is faster and needs no refresh, so it is used for caches.</p></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text){
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const bin = a => a.toString(2).padStart(3, "0");
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = t => t * t * (3 - 2 * t);
+/* colors come from the shared tokens so light and dark both work: a voltage v (0..1) is drawn
+   between the 0 color (--wire) and the 1 color (--hi) */
+const CYAN = "var(--ctrl)", GREEN = "var(--box)", AMBER = "var(--hi)", RED = "var(--warn)", DIM = "var(--wire)";
+function vcol(v){ return `color-mix(in srgb, var(--hi) ${Math.round(clamp(v) * 100)}%, var(--wire))`; }
+const mix = (c, a) => `color-mix(in srgb, ${c} ${Math.round(clamp(a) * 100)}%, transparent)`;
+
+/* ---------------- model ---------------- */
+const ROWS = 8, COLS = 4;
+const INIT = [[0,1,1,0],[1,0,0,1],[1,0,1,1],[0,0,1,1],[1,1,0,0],[0,1,0,1],[1,1,1,0],[0,0,0,1]];
+const TAU = 36;                     // DRAM leak time constant (sim seconds)
+const RET = TAU * Math.LN2;         // time for a full "1" to fall to VDD/2
+const REF_INT = 1.8;                // auto-refresh: start one row every REF_INT s
+let mode = "general";
+let cell, stored, corrupt, age;
+let addr = 2, wdata = [1,0,1,0], zr = 2, zc = 0;
+let speed = 1, paused = false, stepMode = false, waiting = false;
+let simT = 0, autoRefresh = true, refCounter = 0, lastRefT = -99, corruptCount = 0;
+let queue = [], cur = null;
+const S = {};
+
+function resetMem(){
+  cell = INIT.map(r => r.slice());
+  stored = INIT.map(r => r.slice());
+  corrupt = INIT.map(r => r.map(() => false));
+  age = Array(ROWS).fill(0);
+  corruptCount = 0; refCounter = 0; lastRefT = -99;
+  if (mode === "dram"){
+    for (let r = 0; r < ROWS; r++){
+      age[r] = (7 - r) * REF_INT + 0.5;
+      for (let c = 0; c < COLS; c++) cell[r][c] = stored[r][c] * Math.exp(-age[r] / TAU);
+    }
+  }
+}
+function resetSignals(){
+  const idle = mode === "sram" ? 1 : 0.5;
+  Object.assign(S, {
+    wl: Array(ROWS).fill(0), wlProg: Array(ROWS).fill(0),
+    bl: Array(COLS).fill(idle), blb: Array(COLS).fill(1),
+    pre: false, sae: false, we: false, drv: false, blDriven: false,
+    rd: Array(COLS).fill(null), wd: null, row: -1, addrSrc: "input",
+    decGlow: 0, pulse: null, zp: null
+  });
+}
+const bitOf = v => (mode === "dram" ? (v >= 0.5 ? 1 : 0) : (v > 0.5 ? 1 : 0));
+const rowBits = r => cell[r].map(bitOf);
+const rowStr = r => rowBits(r).join("");
+
+/* ---------------- phases ---------------- */
+function phAddr(a, src, extra){
+  const user = src === "input";
+  return {
+    name: user ? `Apply address ${bin(a)}` : `Refresh counter selects row ${a}`,
+    dur: user ? 800 : 300,
+    text: () => user
+      ? `The address A2 A1 A0 = ${bin(a)} goes into the 3:8 decoder. Three address bits are enough to pick one of 2³ = 8 words (rows).`
+      : `The refresh controller, not the CPU, supplies the row address. Its counter steps through rows 0 → 7 and wraps around, so every row gets refreshed in turn.`,
+    start(){ S.row = a; S.addrSrc = src; S.rd = S.rd.map(() => null); if (user) zr = a; extra && extra(); },
+    tick(e){ S.decGlow = e; }
+  };
+}
+function phWLon(a, dur = 900, name, text){
+  return {
+    name: name || `Decoder raises word line WL${a}`,
+    dur,
+    text: text || (() => `Exactly one decoder output is 1: WL${a}. One row is one 4-bit word, so all 4 cells in row ${a} are selected together. Every other word line stays 0.`),
+    tick(e){ S.wl[a] = e; S.wlProg[a] = e; }
+  };
+}
+function phWLoff(a, dur, name, text, endFn){
+  return {
+    name, dur, text,
+    tick(e){ S.wl[a] = 1 - e; },
+    end(){ S.wl[a] = 0; S.wlProg[a] = 0; S.sae = false; S.we = false; S.drv = false; S.pre = false; endFn && endFn(); }
+  };
+}
+function phPrecharge(level, dur){
+  let s0, s1;
+  return {
+    name: level === 1 ? "Precharge BL and BL' to VDD" : "Precharge bit lines to VDD/2",
+    dur,
+    text: level === 1
+      ? "Before the word line rises, every column's BL and BL' are charged high (to VDD). The cell will only need to pull one of them down a little."
+      : "Every bit line is set halfway, to VDD/2. The sense amplifier will compare each bit line against this middle level.",
+    start(){ S.pre = true; S.sae = false; S.blDriven = true; s0 = S.bl.slice(); s1 = S.blb.slice(); },
+    tick(e){ for (let c = 0; c < COLS; c++){ S.bl[c] = lerp(s0[c], level, e); S.blb[c] = lerp(s1[c], 1, e); } },
+    end(){ S.pre = false; }
+  };
+}
+function wdStr(d){ return d.join(""); }
+
+function opRead(a){
+  const P = [];
+  let s0, s1;
+  if (mode === "general"){
+    P.push(phAddr(a, "input"));
+    P.push(phWLon(a));
+    P.push({ name: "Selected cells drive the bit lines", dur: 1300,
+      text: () => `Each column shares one bit line. In each column only the cell in row ${a} is connected (its WL = 1), so it alone puts its bit on the line. The other 7 cells in that column are cut off.`,
+      start(){ S.blDriven = true; s0 = S.bl.slice(); S.pulse = { dir: "down", row: a, prog: 0 }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++) S.bl[c] = lerp(s0[c], cell[a][c], e); S.pulse.prog = p; },
+      end(){ S.pulse = null; } });
+    P.push({ name: "Data appears on RD", dur: 900,
+      text: () => `The read circuit at the bottom of each column passes the bit-line value out: RD = ${rowStr(a)}. Reading does not change the stored word.`,
+      start(){ S.sae = true; S.rd = rowBits(a); } });
+    P.push(phWLoff(a, 600, `WL${a} returns to 0`, () => `The row is disconnected again. RD keeps showing the word that was read: ${rowStr(a)}.`, () => { S.blDriven = false; }));
+  } else if (mode === "sram"){
+    P.push(phAddr(a, "input"));
+    P.push(phPrecharge(1, 900));
+    P.push(phWLon(a, 900, undefined, () => `WL${a} turns on both access transistors of every cell in row ${a}, connecting Q to BL and Q' to BL'.`));
+    P.push({ name: "Cell pulls one bit line down a little", dur: 1400,
+      text: () => `The side of the cell that stores 0 discharges its bit line through the access transistor and that inverter's NMOS. If Q = 1, BL' drops; if Q = 0, BL drops. The swing is small and slow because a bit line is long and heavily loaded.`,
+      start(){ S.zp = { kind: "read", prog: 0 }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++){ if (cell[a][c] > 0.5) S.blb[c] = 1 - 0.25 * e; else S.bl[c] = 1 - 0.25 * e; } S.zp.prog = p; },
+      end(){ S.zp = null; } });
+    P.push({ name: "Sense amplifier amplifies the difference", dur: 1000,
+      text: () => `The sense amp sees which of BL / BL' is lower and drives the pair to a full 0 and 1: RD = ${rowStr(a)}.`,
+      start(){ S.sae = true; s0 = S.bl.slice(); s1 = S.blb.slice(); S.pulse = { dir: "down", row: a, prog: 0, both: true }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++){ const hiBL = s0[c] >= s1[c]; S.bl[c] = lerp(s0[c], hiBL ? 1 : 0, e); S.blb[c] = lerp(s1[c], hiBL ? 0 : 1, e); } S.pulse.prog = p; },
+      end(){ S.pulse = null; S.rd = rowBits(a); } });
+    P.push(phWLoff(a, 700, `WL${a} off · nothing to restore`, () => `The read did not disturb the inverter loop, so SRAM needs no write-back. The bit stays as long as power is on: that is why it is called static.`));
+  } else {
+    P.push(phAddr(a, "input"));
+    P.push(...dramSenseRestore(a, 1, true));
+  }
+  return { title: `READ address ${bin(a)} (row ${a})`, phases: P, user: true, kind: "read", row: a };
+}
+
+function dramSenseRestore(a, k, output){
+  // k scales durations; output = drive RD (read) or not (refresh)
+  let s0, c0;
+  return [
+    phPrecharge(0.5, 800 * k),
+    { name: `WL${a} rises: charge sharing`, dur: 1300 * k,
+      text: () => `Each tiny cell capacitor is connected to its much larger bit line. A charged cell (1) nudges the bit line slightly above VDD/2; an empty cell (0) nudges it slightly below. The cell's own charge is spread out, so a DRAM read is destructive.`,
+      start(){ s0 = S.bl.slice(); c0 = cell[a].slice(); },
+      tick(e, p){
+        S.wl[a] = clamp(p * 3); S.wlProg[a] = S.wl[a];
+        if (a === zr) S.zp = { kind: "dram", prog: p };
+        for (let c = 0; c < COLS; c++){
+          const tgt = 0.5 + (c0[c] - 0.5) * 0.25;
+          S.bl[c] = lerp(s0[c], tgt, e); cell[a][c] = lerp(c0[c], tgt, e);
+        }
+      },
+      end(){ S.zp = null; } },
+    { name: "Sense amplifier: compare with VDD/2", dur: 1000 * k,
+      text: () => `Each sense amp compares its bit line with VDD/2 and drives it to a full 0 or 1.` + (output ? ` The sensed word goes out: RD = ${S.bl.map(v => v > 0.5 ? 1 : 0).join("")}.` : ` On refresh nothing is sent to RD.`),
+      start(){ S.sae = true; s0 = S.bl.slice(); if (output) S.pulse = { dir: "down", row: a, prog: 0 }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++) S.bl[c] = lerp(s0[c], s0[c] > 0.5 ? 1 : 0, e); if (S.pulse) S.pulse.prog = p; },
+      end(){ S.pulse = null; if (output) S.rd = S.bl.map(v => v > 0.5 ? 1 : 0); } },
+    { name: output ? "Restore: write the row back" : "Restore full charge", dur: 1000 * k,
+      text: () => output
+        ? `WL${a} is still on, so the full-swing bit lines recharge every capacitor in row ${a}. Reading a row automatically refreshes all 4 of its cells.`
+        : `The full-swing bit lines recharge every capacitor in row ${a} back to a solid 0 or 1. This row's retention clock starts over.`,
+      start(){ c0 = cell[a].slice(); },
+      tick(e, p){ if (a === zr) S.zp = { kind: "dram", prog: p }; for (let c = 0; c < COLS; c++) cell[a][c] = lerp(c0[c], S.bl[c] > 0.5 ? 1 : 0, e); },
+      end(){
+        S.zp = null; age[a] = 0;
+        let lost = 0;
+        for (let c = 0; c < COLS; c++){
+          const b = S.bl[c] > 0.5 ? 1 : 0;
+          if (stored[a][c] === 1 && b === 0){ corrupt[a][c] = true; lost++; }
+          stored[a][c] = b;
+        }
+        if (lost){ corruptCount += lost; showToast(`Row ${a}: ${lost} bit${lost > 1 ? "s" : ""} lost. The charge fell below VDD/2 before the row was refreshed, so the sense amp read 0 and wrote back 0.`); }
+      } },
+    phWLoff(a, 600 * k, `WL${a} off`, () => `The access transistors turn off and the capacitors are isolated again. Their charge immediately starts to leak.`)
+  ];
+}
+
+function opWrite(a, d){
+  d = d.slice();
+  const P = [];
+  let s0, s1, c0;
+  const addrPh = phAddr(a, "input", () => { S.we = true; S.wd = d; });
+  addrPh.name = `Apply address ${bin(a)}, WE = 1, WD = ${wdStr(d)}`;
+  addrPh.text = () => `Address ${bin(a)} selects row ${a}. WE = 1 enables the write drivers, and WD = ${wdStr(d)} is the word to store.`;
+  P.push(addrPh);
+  if (mode === "general"){
+    P.push({ name: "Write drivers drive the bit lines", dur: 1100,
+      text: () => `Each column's write driver forces its bit line to the matching WD bit: ${wdStr(d)}.`,
+      start(){ S.drv = true; S.blDriven = true; s0 = S.bl.slice(); S.pulse = { dir: "up", row: a, prog: 0 }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++) S.bl[c] = lerp(s0[c], d[c], e); S.pulse.prog = p; },
+      end(){ S.pulse = null; } });
+    P.push(phWLon(a));
+    P.push({ name: `Clock edge: row ${a} stores WD`, dur: 1000,
+      text: () => `At the rising clock edge with WE = 1, each selected cell takes the value on its bit line: word[${a}] ← ${wdStr(d)}. Cells in the other rows are untouched because their WL = 0.`,
+      start(){ c0 = cell[a].slice(); },
+      tick(e){ for (let c = 0; c < COLS; c++) cell[a][c] = lerp(c0[c], d[c], e); },
+      end(){ stored[a] = d.slice(); } });
+    P.push(phWLoff(a, 600, `WL${a} off, WE = 0`, () => `The new word ${wdStr(d)} stays in row ${a}.`, () => { S.blDriven = false; }));
+  } else if (mode === "sram"){
+    P.push({ name: "Write drivers force BL = D, BL' = D'", dur: 1000,
+      text: () => `The drivers pull each bit-line pair hard to full 0 and 1 (BL = D, BL' = not D). They are much stronger than the small inverters inside the cell.`,
+      start(){ S.drv = true; s0 = S.bl.slice(); s1 = S.blb.slice(); S.pulse = { dir: "up", row: a, prog: 0, both: true }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++){ S.bl[c] = lerp(s0[c], d[c], e); S.blb[c] = lerp(s1[c], 1 - d[c], e); } S.pulse.prog = p; },
+      end(){ S.pulse = null; } });
+    P.push(phWLon(a, 900, undefined, () => `WL${a} turns on the access transistors, connecting each cell in row ${a} to its BL / BL' pair.`));
+    P.push({ name: "Bit lines overpower the inverter loop", dur: 1300,
+      text: () => `The bit line at 0 pulls its node low, then the two inverters reinforce the new value and the loop flips. Q ← D for all 4 cells: word[${a}] = ${wdStr(d)}.`,
+      start(){ c0 = cell[a].slice(); S.zp = { kind: "write", prog: 0 }; },
+      tick(e, p){ const f = ease(clamp((p - 0.2) / 0.55)); for (let c = 0; c < COLS; c++) cell[a][c] = lerp(c0[c], d[c], f); S.zp.prog = p; },
+      end(){ S.zp = null; stored[a] = d.slice(); } });
+    P.push(phWLoff(a, 700, `WL${a} off · the loop holds the value`, () => `With the access transistors off, the two inverters keep driving each other, so the new value stays for as long as power is on.`));
+  } else {
+    P.push({ name: "Write drivers drive bit lines to WD", dur: 1000,
+      text: () => `Each bit line is driven to VDD for a 1 or to 0 V for a 0: ${wdStr(d)}.`,
+      start(){ S.drv = true; S.blDriven = true; s0 = S.bl.slice(); S.pulse = { dir: "up", row: a, prog: 0 }; },
+      tick(e, p){ for (let c = 0; c < COLS; c++) S.bl[c] = lerp(s0[c], d[c], e); S.pulse.prog = p; },
+      end(){ S.pulse = null; } });
+    P.push({ name: `WL${a} rises: capacitors charge / discharge`, dur: 1300,
+      text: () => `Through its access transistor, each capacitor in row ${a} charges up to VDD (stores 1) or empties to 0 V (stores 0).`,
+      start(){ c0 = cell[a].slice(); },
+      tick(e, p){ S.wl[a] = clamp(p * 3); S.wlProg[a] = S.wl[a]; S.zp = { kind: "dram", prog: p }; for (let c = 0; c < COLS; c++) cell[a][c] = lerp(c0[c], d[c], ease(clamp((p - 0.25) / 0.75))); },
+      end(){ S.zp = null; age[a] = 0; stored[a] = d.slice(); corrupt[a] = corrupt[a].map(() => false); } });
+    P.push(phWLoff(a, 700, `WL${a} off · charge starts leaking`, () => `The access transistor isolates the charge, but it leaks away. Without refresh a 1 here would sag below VDD/2 in about ${RET.toFixed(0)} s of simulated time. Real chips have only tens of milliseconds, typically refreshing every row within 64 ms.`));
+  }
+  return { title: `WRITE ${wdStr(d)} → address ${bin(a)} (row ${a})`, phases: P, user: true, kind: "write", row: a, data: d };
+}
+
+function opRefresh(a){
+  return { title: `REFRESH row ${a} (${bin(a)})`, phases: [phAddr(a, "refresh"), ...dramSenseRestore(a, 0.32, false)], user: false, kind: "refresh" };
+}
+
+/* ---------------- runner ---------------- */
+function startOp(op){ cur = op; cur.i = 0; startPhase(); blockAnim(op); }
+function startPhase(){ const ph = cur.phases[cur.i]; cur.t = 0; ph.start && ph.start(); cur.curText = typeof ph.text === "function" ? ph.text() : (ph.text || ""); renderNarr(); }
+function finishOp(){
+  S.decGlow = 0; S.row = -1; S.pulse = null; S.zp = null; S.we = false; S.drv = false; S.pre = false; S.wd = null;
+  if (mode === "general") S.sae = false;
+  const done = cur; cur = null; lastDone = done; renderNarr(); updateButtons();
+}
+let lastDone = null;
+function step(dt){
+  if (!cur && queue.length){ const op = queue.shift(); if (op.kind === "refresh") lastRefT = simT; startOp(op); updateButtons(); }
+  if (!cur || waiting) return;
+  const ph = cur.phases[cur.i];
+  cur.t += dt * 1000;
+  const p = Math.min(1, cur.t / ph.dur);
+  ph.tick && ph.tick(ease(p), p);
+  if (p >= 1){
+    ph.end && ph.end();
+    cur.i++;
+    if (cur.i >= cur.phases.length) finishOp();
+    else if (stepMode && cur.user){ waiting = true; renderNarr(); updateButtons(); }
+    else startPhase();
+  }
+}
+function leak(dt){
+  for (let r = 0; r < ROWS; r++){
+    age[r] += dt;
+    if (S.wl[r] > 0.01) continue;
+    for (let c = 0; c < COLS; c++) cell[r][c] -= cell[r][c] * dt / TAU;
+  }
+}
+function autoRef(){
+  if (mode !== "dram" || !autoRefresh || cur || queue.length) return;
+  if (simT - lastRefT >= REF_INT){ queue.push(opRefresh(refCounter)); refCounter = (refCounter + 1) % ROWS; }
+}
+
+/* ---------------- array view ---------------- */
+const CX = i => 265 + i * 115, YR = r => 100 + r * 58, YW = r => YR(r) - 27;
+const BLX = i => CX(i) - 46, BLBX = i => CX(i) + 46, YT = 46, YB = 572;
+let A = {};
+function buildArray(){
+  const s = $("#arr"); s.innerHTML = ""; A = { cells: [], wl: [], words: [], ret: [], bl: [], blb: [], pre: [], bot: [], wd: [], rd: [], dots: [] };
+  const sram = mode === "sram", dram = mode === "dram";
+  // row hit areas + highlight
+  A.rowHi = el("rect", { x: 182, y: 0, width: 508, height: 54, rx: 7, fill: mix(CYAN, 0.05), stroke: mix(CYAN, 0.35), "stroke-dasharray": "4 4" }, s);
+  for (let r = 0; r < ROWS; r++){
+    const h = el("rect", { x: 150, y: YR(r) - 31, width: 540, height: 54, class: "rowhit" }, s);
+    h.addEventListener("click", () => { addr = r; zr = r; refreshControls(); });
+  }
+  // address bits
+  el("text", { x: 8, y: 36, class: "lbl" }, s, "Addr");
+  A.abits = [];
+  for (let k = 0; k < 3; k++){
+    const x = 55 + k * 32;
+    el("text", { x: x + 13, y: 12, class: "tiny", "text-anchor": "middle" }, s, "A" + (2 - k));
+    el("line", { x1: x + 13, y1: 44, x2: x + 13, y2: 60, class: "wire" }, s);
+    const r = el("rect", { x, y: 18, width: 26, height: 26, rx: 4, fill: "var(--panel)", stroke: "var(--line)" }, s);
+    const t = el("text", { x: x + 13, y: 36, class: "bitt", "text-anchor": "middle" }, s, "0");
+    A.abits.push({ r, t });
+  }
+  A.dec = el("rect", { x: 50, y: 60, width: 100, height: 470, rx: 8, fill: "var(--bg)", stroke: "var(--line)", "stroke-width": 1.5 }, s);
+  el("text", { x: 100, y: 290, class: "dect", "text-anchor": "middle" }, s, "3 : 8");
+  el("text", { x: 100, y: 308, class: "dect2", "text-anchor": "middle" }, s, "DECODER");
+  A.src1 = el("text", { x: 100, y: 470, class: "tiny", "text-anchor": "middle" }, s, "");
+  A.src2 = el("text", { x: 100, y: 483, class: "tiny", "text-anchor": "middle" }, s, "");
+  // WE badge
+  A.weR = el("rect", { x: 50, y: 540, width: 100, height: 24, rx: 5, fill: "var(--panel)", stroke: "var(--line)" }, s);
+  A.weT = el("text", { x: 100, y: 556, class: "boxt", "text-anchor": "middle" }, s, "WE = 0");
+  // column labels, precharge
+  for (let i = 0; i < COLS; i++){
+    el("text", { x: CX(i), y: 14, class: "lbl", "text-anchor": "middle" }, s, `bit ${3 - i}`);
+    if (sram || dram){
+      const r = el("rect", { x: CX(i) - 52, y: 21, width: 104, height: 19, rx: 4, fill: "var(--panel)", stroke: "var(--line)" }, s);
+      const t = el("text", { x: CX(i), y: 34, class: "tiny", "text-anchor": "middle" }, s, sram ? "precharge → VDD" : "precharge → VDD/2");
+      A.pre.push({ r, t });
+    }
+  }
+  // word lines
+  for (let r = 0; r < ROWS; r++){
+    const yw = YW(r);
+    el("text", { x: 155, y: yw - 5, class: "tiny" }, s, `WL${r}·${bin(r)}`);
+    const base = el("line", { x1: 150, y1: yw, x2: 680, y2: yw, class: "wlbase" }, s);
+    const on = el("line", { x1: 150, y1: yw, x2: 150, y2: yw, class: "wlon" }, s);
+    A.wl.push({ base, on });
+  }
+  // bit lines
+  for (let i = 0; i < COLS; i++){
+    A.bl[i] = el("line", { x1: BLX(i), y1: YT, x2: BLX(i), y2: YB, class: "bl" }, s);
+    el("text", { x: BLX(i) + 4, y: YB - 4, class: "tiny" }, s, "BL");
+    if (sram){
+      A.blb[i] = el("line", { x1: BLBX(i), y1: YT, x2: BLBX(i), y2: YB, class: "bl" }, s);
+      el("text", { x: BLBX(i) - 4, y: YB - 4, class: "tiny", "text-anchor": "end" }, s, "BL'");
+    }
+  }
+  // cells
+  for (let r = 0; r < ROWS; r++){
+    A.cells[r] = [];
+    for (let i = 0; i < COLS; i++){
+      const cx = CX(i), yr = YR(r);
+      const sw = el("line", { x1: cx, y1: YW(r), x2: cx, y2: yr - 17, class: "stub" }, s);
+      const sb = el("line", { x1: BLX(i), y1: yr, x2: cx - 34, y2: yr, class: "stub" }, s);
+      const sbb = sram ? el("line", { x1: cx + 34, y1: yr, x2: BLBX(i), y2: yr, class: "stub" }, s) : null;
+      const g = el("g", { style: "cursor:pointer" }, s);
+      const rect = el("rect", { x: cx - 34, y: yr - 17, width: 68, height: 36, rx: 6 }, g);
+      const t = el("text", { x: dram ? cx - 10 : cx, y: yr + 6, class: "cellt", "text-anchor": "middle" }, g, "0");
+      el("text", { x: cx + (dram ? 31 : 30), y: yr + 15, class: "tiny", "text-anchor": "end", style: "font-size:8px" }, g, sram ? "6T" : dram ? "" : "");
+      let bar = null, barF = null;
+      if (dram){
+        el("text", { x: cx - 30, y: yr + 15, class: "tiny", style: "font-size:7.5px" }, g, "1T1C");
+        bar = el("rect", { x: cx + 12, y: yr - 12, width: 14, height: 26, rx: 2, fill: "var(--bg)", stroke: "var(--wire)" }, g);
+        barF = el("rect", { x: cx + 13, y: yr + 13, width: 12, height: 0, rx: 1 }, g);
+        el("line", { x1: cx + 10, y1: yr + 1, x2: cx + 28, y2: yr + 1, stroke: "var(--muted)", "stroke-width": 0.8, "stroke-dasharray": "2 1.5" }, g);
+      }
+      g.addEventListener("click", () => { zr = r; zc = i; addr = r; refreshControls(); });
+      A.cells[r][i] = { rect, t, sw, sb, sbb, barF };
+    }
+  }
+  // bottom circuitry
+  const botLabel = mode === "general" ? "read / write circuit" : "sense amp + write drv";
+  for (let i = 0; i < COLS; i++){
+    const cx = CX(i);
+    const r = el("rect", { x: cx - 56, y: YB, width: 112, height: 36, rx: 6, fill: "var(--panel)", stroke: "var(--line)" }, s);
+    el("text", { x: cx, y: YB + 22, class: "boxt", "text-anchor": "middle" }, s, botLabel);
+    A.bot.push(r);
+    el("line", { x1: cx - 28, y1: YB + 36, x2: cx - 28, y2: 630, class: "wire" }, s);
+    el("line", { x1: cx + 28, y1: YB + 36, x2: cx + 28, y2: 630, class: "wire" }, s);
+    const wr = el("rect", { x: cx - 50, y: 630, width: 44, height: 28, rx: 5, fill: "var(--panel)", stroke: "var(--line)" }, s);
+    const wt = el("text", { x: cx - 28, y: 650, class: "bitt", "text-anchor": "middle" }, s, "");
+    const rr = el("rect", { x: cx + 6, y: 630, width: 44, height: 28, rx: 5, fill: "var(--panel)", stroke: "var(--line)" }, s);
+    const rt = el("text", { x: cx + 28, y: 650, class: "bitt", "text-anchor": "middle" }, s, "–");
+    el("text", { x: cx - 28, y: 674, class: "tiny", "text-anchor": "middle" }, s, `WD${3 - i} ↑`);
+    el("text", { x: cx + 28, y: 674, class: "tiny", "text-anchor": "middle" }, s, `RD${3 - i} ↓`);
+    A.wd.push({ r: wr, t: wt }); A.rd.push({ r: rr, t: rt });
+  }
+  // right side
+  el("text", { x: 700, y: 62, class: "tiny" }, s, "word");
+  for (let r = 0; r < ROWS; r++) A.words[r] = el("text", { x: 700, y: YR(r) + 6, class: "word" }, s, "");
+  if (dram){
+    A.refBox = el("rect", { x: 700, y: 14, width: 245, height: 30, rx: 6, fill: "var(--ctrl-soft)", stroke: "var(--ctrl)" }, s);
+    A.refT = el("text", { x: 712, y: 34, class: "boxt" }, s, "");
+    el("text", { x: 770, y: 62, class: "tiny" }, s, "time since last refresh");
+    for (let r = 0; r < ROWS; r++){
+      const y = YR(r) - 6;
+      el("rect", { x: 770, y, width: 140, height: 12, rx: 3, fill: "var(--bg)", stroke: "var(--line)" }, s);
+      const f = el("rect", { x: 771, y: y + 1, width: 0, height: 10, rx: 2 }, s);
+      el("line", { x1: 910, y1: y - 3, x2: 910, y2: y + 15, stroke: RED, "stroke-width": 1.5, "stroke-dasharray": "2 2" }, s);
+      const t = el("text", { x: 770, y: y + 26, class: "tiny" }, s, "");
+      A.ret.push({ f, t });
+    }
+    el("text", { x: 910, y: 72, class: "tiny", "text-anchor": "middle", fill: RED, style: "fill:var(--warn)" }, s, "deadline");
+    A.ptr = el("path", { d: "M0 0 L10 -7 L10 7 Z", fill: CYAN }, s);
+  }
+  A.info = [];
+  el("rect", { x: 700, y: YB, width: 245, height: 104, rx: 8, fill: "var(--bg)", stroke: "var(--line)" }, s);
+  for (let k = 0; k < 5; k++) A.info.push(el("text", { x: 712, y: YB + 22 + k * 18, class: "tiny2" }, s, ""));
+  // propagation fills, one per bit line (BL and BL'): the same fill-once effect as every other page
+  for (let k = 0; k < 2 * COLS; k++) A.dots.push(el("line", { "stroke-width": 3.5, "stroke-linecap": "round", opacity: 0 }, s));
+}
+
+function renderArray(){
+  const sram = mode === "sram", dram = mode === "dram";
+  const busy = !!cur && S.row >= 0;
+  const a = busy ? S.row : addr;
+  const bits = bin(a);
+  A.abits.forEach((b, k) => {
+    b.t.textContent = bits[k];
+    const one = bits[k] === "1";
+    b.r.setAttribute("stroke", busy ? CYAN : "var(--line)");
+    b.r.setAttribute("fill", busy && one ? mix(AMBER, 0.25) : "var(--panel)");
+  });
+  A.dec.setAttribute("stroke", S.decGlow > 0.05 ? CYAN : "var(--line)");
+  A.dec.setAttribute("stroke-opacity", S.decGlow > 0.05 ? 0.3 + 0.7 * S.decGlow : 1);
+  if (dram){
+    const fromRef = busy && S.addrSrc === "refresh";
+    A.src1.textContent = "row address from"; A.src2.textContent = fromRef ? "REFRESH COUNTER" : "address input";
+    A.src2.setAttribute("style", fromRef ? "fill:var(--ctrl)" : "");
+  } else { A.src1.textContent = ""; A.src2.textContent = ""; }
+  A.weT.textContent = "WE = " + (S.we ? 1 : 0);
+  A.weR.setAttribute("stroke", S.we ? GREEN : "var(--line)");
+  A.weR.setAttribute("fill", S.we ? mix(GREEN, 0.15) : "var(--panel)");
+  A.rowHi.setAttribute("y", YR(addr) - 31);
+  for (let r = 0; r < ROWS; r++){
+    const w = S.wl[r];
+    const L = A.wl[r];
+    L.on.setAttribute("x2", 150 + 530 * S.wlProg[r]);
+    L.on.setAttribute("opacity", w > 0.01 ? 0.25 + 0.75 * w : 0);
+    for (let i = 0; i < COLS; i++){
+      const C = A.cells[r][i], v = cell[r][i];
+      const isZ = (r === zr && i === zc) && mode !== "general" || (r === zr && i === zc && mode === "general");
+      let stroke = "var(--line)", sw = 1.2;
+      if (w > 0.5){ stroke = CYAN; sw = 1.8; }
+      let tcol, fill;
+      if (dram){
+        const b = v >= 0.5 ? 1 : 0, lost = (stored[r][i] === 1 && v < 0.5) || corrupt[r][i];
+        tcol = lost ? RED : (b ? AMBER : "var(--muted)");
+        fill = lost ? mix(RED, 0.10) : mix(AMBER, 0.05 + 0.18 * v);
+        if (lost && w <= 0.5){ stroke = RED; sw = 1.6; }
+        C.t.textContent = b;
+        const h = 24 * clamp(v);
+        C.barF.setAttribute("y", YR(r) + 13 - h); C.barF.setAttribute("height", h);
+        C.barF.setAttribute("fill", v < 0.5 && stored[r][i] === 1 ? RED : vcol(0.35 + 0.65 * v));
+      } else {
+        tcol = v > 0.5 ? AMBER : "var(--muted)";
+        fill = mix(AMBER, 0.05 + 0.2 * v);
+        C.t.textContent = v > 0.5 ? 1 : 0;
+      }
+      if (isZ){ stroke = "var(--fg)"; sw = 2.2; }
+      C.rect.setAttribute("fill", fill); C.rect.setAttribute("stroke", stroke); C.rect.setAttribute("stroke-width", sw);
+      C.t.setAttribute("fill", tcol);
+      C.sw.setAttribute("stroke", w > 0.05 ? CYAN : DIM); C.sw.setAttribute("stroke-opacity", w > 0.05 ? 0.3 + 0.7 * w : 1);
+      const conn = w > 0.5;
+      const blc = mode === "general" && !S.blDriven ? DIM : vcol(S.bl[i]);
+      C.sb.setAttribute("stroke", conn ? blc : DIM);
+      if (C.sbb) C.sbb.setAttribute("stroke", conn ? vcol(S.blb[i]) : DIM);
+    }
+    if (dram){
+      const bs = rowBits(r), lost = cell[r].some((v, i) => (stored[r][i] === 1 && v < 0.5) || corrupt[r][i]);
+      A.words[r].textContent = bs.join(""); A.words[r].setAttribute("fill", lost ? RED : "var(--fg)");
+      const f = clamp(age[r] / RET);
+      A.ret[r].f.setAttribute("width", 138 * f);
+      A.ret[r].f.setAttribute("fill", f < 0.6 ? GREEN : f < 0.9 ? AMBER : RED);
+      A.ret[r].t.textContent = `${age[r].toFixed(1)} s`;
+    } else {
+      A.words[r].textContent = rowStr(r) + "  (" + parseInt(rowStr(r), 2) + ")";
+    }
+  }
+  for (let i = 0; i < COLS; i++){
+    A.bl[i].setAttribute("stroke", mode === "general" && !S.blDriven ? DIM : vcol(S.bl[i]));
+    if (sram) A.blb[i].setAttribute("stroke", vcol(S.blb[i]));
+    if (A.pre[i]){ A.pre[i].r.setAttribute("stroke", S.pre ? CYAN : "var(--line)"); A.pre[i].r.setAttribute("fill", S.pre ? mix(CYAN, 0.15) : "var(--panel)"); A.pre[i].t.setAttribute("style", S.pre ? "fill:var(--ctrl)" : ""); }
+    A.bot[i].setAttribute("stroke", S.drv ? GREEN : S.sae ? AMBER : "var(--line)");
+    A.bot[i].setAttribute("fill", S.drv ? mix(GREEN, 0.13) : S.sae ? mix(AMBER, 0.13) : "var(--panel)");
+    const wdv = S.wd ? S.wd[i] : wdata[i];
+    A.wd[i].t.textContent = wdv; A.wd[i].t.setAttribute("fill", S.drv ? GREEN : "var(--muted)");
+    A.wd[i].r.setAttribute("stroke", S.drv ? GREEN : "var(--line)");
+    const rv = S.rd[i];
+    A.rd[i].t.textContent = rv == null ? "–" : rv; A.rd[i].t.setAttribute("fill", rv == null ? "var(--muted)" : AMBER);
+    A.rd[i].r.setAttribute("stroke", rv == null ? "var(--line)" : AMBER);
+  }
+  if (dram){
+    const target = cur && cur.kind === "refresh" ? S.row : refCounter;
+    A.refT.textContent = `Refresh counter → row ${refCounter} (${bin(refCounter)}) · auto ${autoRefresh ? "ON" : "OFF"}`;
+    A.refBox.setAttribute("stroke", autoRefresh ? "var(--ctrl)" : RED);
+    A.ptr.setAttribute("transform", `translate(922 ${YR(target)})`);
+    A.ptr.setAttribute("fill", cur && cur.kind === "refresh" ? CYAN : "var(--ctrl)");
+  }
+  const info = mode === "general"
+    ? ["8 words × 4 bits = 32 bits", "address bits k = log₂ 8 = 3", "1 row = 1 word = 4 cells", "1 column = 1 bit line, shared by 8 cells", "one read or one write at a time"]
+    : mode === "sram"
+    ? ["SRAM cell: 6 transistors", "2 bit lines per column (BL, BL')", "read is non-destructive", "no refresh needed (static)", "fast, but big cell → fewer bits"]
+    : [`Auto refresh: ${autoRefresh ? "ON" : "OFF"}`, `retention ≈ ${RET.toFixed(0)} s (simulated time)`, `a row is refreshed every ${REF_INT} s`, `bits lost so far: ${corruptCount}`, "real DRAM: every row within ~64 ms"];
+  A.info.forEach((t, k) => { t.textContent = info[k] || ""; t.setAttribute("style", mode === "dram" && ((k === 0 && !autoRefresh) || (k === 3 && corruptCount)) ? "fill:var(--warn)" : ""); });
+  // propagation: each bit line fills once, from the cell down to the sense amp (read) or up from the driver (write)
+  let k = 0;
+  const P = S.pulse;
+  if (P){
+    const y0 = P.dir === "down" ? YR(P.row) : YB, y1 = P.dir === "down" ? YB : YR(P.row);
+    const col = P.dir === "down" ? AMBER : GREEN, f = 1 - Math.pow(1 - clamp(P.prog * 1.4), 3);
+    for (let i = 0; i < COLS; i++){
+      const xs = [BLX(i)]; if (sram && P.both) xs.push(BLBX(i));
+      for (const x of xs){
+        const d = A.dots[k++];
+        d.setAttribute("x1", x); d.setAttribute("x2", x); d.setAttribute("y1", y0); d.setAttribute("y2", lerp(y0, y1, f));
+        d.setAttribute("stroke", col); d.setAttribute("opacity", 1);
+      }
+    }
+  }
+  for (; k < A.dots.length; k++) A.dots[k].setAttribute("opacity", 0);
+}
+
+/* ---------------- zoom views ---------------- */
+let Z = null;
+/* charge moving through the cell: the path fills once in the signal color (reverse = from its far end) */
+function pathDots(svg){ return el("path", { fill: "none", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 0 }, svg); }
+function moveDots(o, pathEl, prog, reverse, color, active){
+  if (!active){ o.setAttribute("opacity", 0); return; }
+  const d = pathEl.getAttribute("d"); if (o.getAttribute("d") !== d) o.setAttribute("d", d);
+  const L = pathEl.getTotalLength(), f = 1 - Math.pow(1 - clamp(prog * 1.4), 3);
+  o.setAttribute("stroke", color); o.setAttribute("opacity", 1);
+  o.setAttribute("stroke-dasharray", L + " " + L);
+  o.setAttribute("stroke-dashoffset", (reverse ? -1 : 1) * L * (1 - f));
+}
+function nmosH(svg, x1, x2, y, gateTo){
+  // horizontal pass transistor between x1 and x2, wire level y, bump to y-10, gate plate y-18, lead up to gateTo
+  const ch = el("line", { x1, y1: y - 10, x2, y2: y - 10, "stroke-width": 4 }, svg);
+  const gp = el("line", { x1: x1 + 2, y1: y - 18, x2: x2 - 2, y2: y - 18, "stroke-width": 3 }, svg);
+  const gl = el("line", { x1: (x1 + x2) / 2, y1: y - 18, x2: (x1 + x2) / 2, y2: gateTo, "stroke-width": 2 }, svg);
+  return { ch, gp, gl };
+}
+function buildZoom(){
+  const z = $("#zoom"); z.innerHTML = "";
+  Z = { mode };
+  if (mode === "general"){
+    Z.bl = el("line", { x1: 80, y1: 20, x2: 80, y2: 310, "stroke-width": 4 }, z);
+    el("text", { x: 86, y: 32, class: "zl" }, z, "bit line (shared by the column)");
+    Z.wl = el("line", { x1: 20, y1: 62, x2: 420, y2: 62, "stroke-width": 4 }, z);
+    el("text", { x: 300, y: 54, class: "zl" }, z, "word line (row)");
+    Z.ws = el("line", { x1: 250, y1: 62, x2: 250, y2: 120, "stroke-width": 2.5 }, z);
+    el("text", { x: 256, y: 100, class: "zl" }, z, "enable");
+    Z.bs = el("line", { x1: 80, y1: 180, x2: 160, y2: 180, "stroke-width": 2.5 }, z);
+    el("text", { x: 92, y: 172, class: "zl" }, z, "data");
+    Z.box = el("rect", { x: 160, y: 120, width: 180, height: 120, rx: 12, "stroke-width": 2 }, z);
+    el("text", { x: 250, y: 145, class: "zl", "text-anchor": "middle" }, z, "1-bit storage cell");
+    Z.val = el("text", { x: 250, y: 205, "text-anchor": "middle", style: "font:700 46px var(--mono)" }, z, "0");
+    Z.st = el("text", { x: 220, y: 285, class: "zl", "text-anchor": "middle", style: "font-size:13px" }, z, "");
+    Z.st2 = el("text", { x: 220, y: 305, class: "zl", "text-anchor": "middle" }, z, "");
+  } else if (mode === "sram"){
+    Z.bl = el("line", { x1: 40, y1: 20, x2: 40, y2: 320, "stroke-width": 4 }, z);
+    Z.blb = el("line", { x1: 400, y1: 20, x2: 400, y2: 320, "stroke-width": 4 }, z);
+    el("text", { x: 46, y: 30, class: "zl" }, z, "BL");
+    el("text", { x: 394, y: 30, class: "zl", "text-anchor": "end" }, z, "BL'");
+    Z.wl = el("line", { x1: 20, y1: 50, x2: 420, y2: 50, "stroke-width": 3 }, z);
+    el("text", { x: 220, y: 44, class: "zl", "text-anchor": "middle" }, z, "WL (word line)");
+    Z.blw = el("path", { d: "M40 170 H78 V160", fill: "none", "stroke-width": 2.5 }, z);
+    Z.blbw = el("path", { d: "M400 170 H362 V160", fill: "none", "stroke-width": 2.5 }, z);
+    Z.m5 = nmosH(z, 78, 112, 170, 50);
+    Z.m6 = nmosH(z, 328, 362, 170, 50);
+    Z.q = el("path", { d: "M112 160 V170 H150 M150 170 V120 H185 M150 170 V230 H183", fill: "none", "stroke-width": 2.5 }, z);
+    Z.qb = el("path", { d: "M328 160 V170 H290 M290 170 V120 H257 M290 170 V230 H255", fill: "none", "stroke-width": 2.5 }, z);
+    Z.invA = el("path", { d: "M185 100 L185 140 L245 120 Z", "stroke-width": 2 }, z);
+    Z.invAb = el("circle", { cx: 251, cy: 120, r: 6, "stroke-width": 2, fill: "var(--panel)" }, z);
+    Z.invB = el("path", { d: "M255 210 L255 250 L195 230 Z", "stroke-width": 2 }, z);
+    Z.invBb = el("circle", { cx: 189, cy: 230, r: 6, "stroke-width": 2, fill: "var(--panel)" }, z);
+    el("text", { x: 215, y: 92, class: "zl", "text-anchor": "middle" }, z, "inverter (2T)");
+    el("text", { x: 225, y: 270, class: "zl", "text-anchor": "middle" }, z, "inverter (2T)");
+    el("text", { x: 95, y: 190, class: "zl", "text-anchor": "middle" }, z, "access");
+    el("text", { x: 345, y: 190, class: "zl", "text-anchor": "middle" }, z, "access");
+    Z.qn = el("circle", { cx: 150, cy: 170, r: 6 }, z);
+    Z.qbn = el("circle", { cx: 290, cy: 170, r: 6 }, z);
+    Z.qt = el("text", { x: 160, y: 189, class: "zv" }, z, "");
+    Z.qbt = el("text", { x: 280, y: 189, class: "zv", "text-anchor": "end" }, z, "");
+    Z.blt = el("text", { x: 46, y: 312, class: "zl" }, z, "");
+    Z.blbt = el("text", { x: 394, y: 312, class: "zl", "text-anchor": "end" }, z, "");
+    Z.wlt = el("text", { x: 220, y: 312, class: "zl", "text-anchor": "middle" }, z, "");
+    Z.pL = el("path", { d: "M40 170 H78 V160 H112 V170 H150 V230 H183", fill: "none", stroke: "none" }, z);
+    Z.pR = el("path", { d: "M400 170 H362 V160 H328 V170 H290 V120 H257", fill: "none", stroke: "none" }, z);
+    Z.wL = el("path", { d: "M40 170 H78 V160 H112 V170 H150", fill: "none", stroke: "none" }, z);
+    Z.wR = el("path", { d: "M400 170 H362 V160 H328 V170 H290", fill: "none", stroke: "none" }, z);
+    Z.dL = pathDots(z); Z.dR = pathDots(z);
+  } else {
+    // DRAM
+    Z.meterBg = el("rect", { x: 18, y: 80, width: 16, height: 180, rx: 3, fill: "var(--bg)", stroke: "var(--wire)" }, z);
+    Z.meter = el("rect", { x: 19, y: 260, width: 14, height: 0, rx: 2 }, z);
+    el("text", { x: 38, y: 86, class: "tiny" }, z, "VDD");
+    el("text", { x: 38, y: 174, class: "tiny" }, z, "½");
+    el("text", { x: 38, y: 262, class: "tiny" }, z, "0");
+    el("line", { x1: 15, y1: 170, x2: 37, y2: 170, stroke: "var(--muted)", "stroke-dasharray": "2 2" }, z);
+    el("text", { x: 26, y: 74, class: "tiny", "text-anchor": "middle" }, z, "V(BL)");
+    Z.bl = el("line", { x1: 100, y1: 20, x2: 100, y2: 284, "stroke-width": 4 }, z);
+    el("text", { x: 106, y: 30, class: "zl" }, z, "BL");
+    Z.wl = el("line", { x1: 80, y1: 50, x2: 300, y2: 50, "stroke-width": 3 }, z);
+    el("text", { x: 200, y: 44, class: "zl", "text-anchor": "middle" }, z, "WL (word line)");
+    Z.blw = el("path", { d: "M100 170 H148 V160", fill: "none", "stroke-width": 2.5 }, z);
+    Z.m1 = nmosH(z, 148, 182, 170, 50);
+    el("text", { x: 165, y: 190, class: "zl", "text-anchor": "middle" }, z, "access");
+    Z.node = el("path", { d: "M182 160 V170 H230 V214", fill: "none", "stroke-width": 2.5 }, z);
+    Z.top = el("line", { x1: 205, y1: 214, x2: 255, y2: 214, "stroke-width": 4 }, z);
+    el("line", { x1: 205, y1: 228, x2: 255, y2: 228, "stroke-width": 4, stroke: "var(--wire)" }, z);
+    el("path", { d: "M230 228 V262 M216 262 H244 M221 268 H239 M226 274 H234", fill: "none", stroke: "var(--wire)", "stroke-width": 2 }, z);
+    el("text", { x: 262, y: 226, class: "zl" }, z, "C");
+    el("text", { x: 236, y: 163, class: "tiny" }, z, "storage node");
+    Z.plus = [];
+    for (let k = 0; k < 5; k++) Z.plus.push(el("text", { x: 210 + k * 10, y: 208, class: "zt", "text-anchor": "middle", fill: AMBER }, z, "+"));
+    Z.leak = el("text", { x: 230, y: 296, class: "zl", "text-anchor": "middle", fill: RED, style: "fill:var(--warn)" }, z, "charge leaks away ↓");
+    Z.sa = el("rect", { x: 72, y: 284, width: 56, height: 28, rx: 5, fill: "var(--panel)", stroke: "var(--line)" }, z);
+    el("text", { x: 100, y: 302, class: "boxt", "text-anchor": "middle" }, z, "sense amp");
+    // tank
+    el("text", { x: 340, y: 74, class: "zl", "text-anchor": "middle" }, z, "charge on C");
+    el("rect", { x: 315, y: 80, width: 50, height: 180, rx: 5, fill: "var(--bg)", stroke: "var(--wire)" }, z);
+    Z.tank = el("rect", { x: 317, y: 258, width: 46, height: 0, rx: 3 }, z);
+    el("line", { x1: 308, y1: 170, x2: 372, y2: 170, stroke: "var(--fg)", "stroke-width": 1.2, "stroke-dasharray": "4 3" }, z);
+    el("text", { x: 376, y: 166, class: "tiny" }, z, "VDD/2");
+    el("text", { x: 376, y: 178, class: "tiny" }, z, "threshold");
+    Z.pct = el("text", { x: 340, y: 280, class: "zv", "text-anchor": "middle" }, z, "");
+    Z.sense = el("text", { x: 340, y: 300, class: "zl", "text-anchor": "middle" }, z, "");
+    Z.pN = el("path", { d: "M230 170 H182 V160 H148 V170 H100", fill: "none", stroke: "none" }, z);
+    Z.dN = pathDots(z);
+  }
+}
+function renderZoom(){
+  const r = zr, c = zc, v = cell[r][c], w = S.wl[r], on = w > 0.5;
+  const wlc = w > 0.05 ? CYAN : DIM;
+  $("#zoomTitle").textContent = mode === "general" ? `Selected cell · row ${r}, bit ${3 - c}` : `Inside the ${mode.toUpperCase()} cell · row ${r}, bit ${3 - c}`;
+  if (mode === "general"){
+    Z.bl.setAttribute("stroke", S.blDriven ? vcol(S.bl[c]) : DIM);
+    Z.wl.setAttribute("stroke", wlc); Z.ws.setAttribute("stroke", wlc);
+    Z.bs.setAttribute("stroke", on ? (S.blDriven ? vcol(S.bl[c]) : CYAN) : DIM);
+    Z.bs.setAttribute("stroke-dasharray", on ? "" : "5 5");
+    Z.box.setAttribute("stroke", on ? CYAN : "var(--wire)"); Z.box.setAttribute("fill", mix(AMBER, 0.05 + 0.18 * v));
+    Z.val.textContent = v > 0.5 ? 1 : 0; Z.val.setAttribute("fill", v > 0.5 ? AMBER : "var(--muted)");
+    Z.st.textContent = on ? `WL${r} = 1 → cell connected to its bit line` : `WL${r} = 0 → cell isolated, holds its bit`;
+    Z.st.setAttribute("style", "font-size:13px;fill:" + (on ? CYAN : "var(--muted)"));
+    Z.st2.textContent = on ? (S.drv ? "write: the bit line sets the cell" : "read: the cell drives the bit line") : "";
+  } else if (mode === "sram"){
+    const bl = S.bl[c], blb = S.blb[c];
+    Z.bl.setAttribute("stroke", vcol(bl)); Z.blb.setAttribute("stroke", vcol(blb));
+    Z.blw.setAttribute("stroke", vcol(bl)); Z.blbw.setAttribute("stroke", vcol(blb));
+    Z.wl.setAttribute("stroke", wlc);
+    for (const m of [Z.m5, Z.m6]){ m.ch.setAttribute("stroke", on ? CYAN : "var(--wire)"); m.gp.setAttribute("stroke", wlc); m.gl.setAttribute("stroke", wlc); }
+    Z.q.setAttribute("stroke", vcol(v)); Z.qb.setAttribute("stroke", vcol(1 - v));
+    Z.qn.setAttribute("fill", vcol(v)); Z.qbn.setAttribute("fill", vcol(1 - v));
+    Z.invA.setAttribute("stroke", vcol(1 - v)); Z.invA.setAttribute("fill", mix(AMBER, 0.06 + 0.2 * (1 - v)));
+    Z.invAb.setAttribute("stroke", vcol(1 - v));
+    Z.invB.setAttribute("stroke", vcol(v)); Z.invB.setAttribute("fill", mix(AMBER, 0.06 + 0.2 * v));
+    Z.invBb.setAttribute("stroke", vcol(v));
+    Z.qt.textContent = "Q = " + (v > 0.5 ? 1 : 0) + (v > 0.15 && v < 0.85 ? "…" : "");
+    Z.qbt.textContent = "Q' = " + (v > 0.5 ? 0 : 1) + (v > 0.15 && v < 0.85 ? "…" : "");
+    Z.blt.textContent = `BL = ${(bl).toFixed(2)} VDD`; Z.blbt.textContent = `BL' = ${(blb).toFixed(2)} VDD`;
+    Z.wlt.textContent = `WL${r} = ${on ? 1 : 0}`;
+    const zp = S.zp && r === S.row ? S.zp : null;
+    if (zp && zp.kind === "read"){
+      const q1 = v > 0.5;
+      moveDots(Z.dL, Z.pL, zp.prog, false, AMBER, !q1);
+      moveDots(Z.dR, Z.pR, zp.prog, false, AMBER, q1);
+    } else if (zp && zp.kind === "write"){
+      // charge flows from the high bit line into its node, and from the node out to the low bit line
+      moveDots(Z.dL, Z.wL, zp.prog, bl < 0.5, GREEN, true);
+      moveDots(Z.dR, Z.wR, zp.prog, blb < 0.5, GREEN, true);
+    } else { moveDots(Z.dL, Z.pL, 0, false, AMBER, false); moveDots(Z.dR, Z.pR, 0, false, AMBER, false); }
+  } else {
+    const bl = S.bl[c];
+    Z.bl.setAttribute("stroke", vcol(bl)); Z.blw.setAttribute("stroke", vcol(bl));
+    Z.meter.setAttribute("height", 178 * clamp(bl)); Z.meter.setAttribute("y", 259 - 178 * clamp(bl)); Z.meter.setAttribute("fill", vcol(bl));
+    Z.wl.setAttribute("stroke", wlc);
+    Z.m1.ch.setAttribute("stroke", on ? CYAN : "var(--wire)"); Z.m1.gp.setAttribute("stroke", wlc); Z.m1.gl.setAttribute("stroke", wlc);
+    Z.node.setAttribute("stroke", vcol(v)); Z.top.setAttribute("stroke", vcol(v));
+    Z.plus.forEach((p, k) => p.setAttribute("opacity", clamp(v * 5 - k)));
+    const lostNow = stored[r][c] === 1 && v < 0.5;
+    Z.leak.setAttribute("opacity", w < 0.05 && v > 0.03 ? 0.85 : 0);
+    Z.sa.setAttribute("stroke", S.sae ? AMBER : "var(--line)"); Z.sa.setAttribute("fill", S.sae ? mix(AMBER, 0.15) : "var(--panel)");
+    const h = 176 * clamp(v);
+    Z.tank.setAttribute("height", h); Z.tank.setAttribute("y", 258 - h);
+    Z.tank.setAttribute("fill", lostNow || corrupt[r][c] ? RED : vcol(0.35 + 0.65 * v));
+    Z.pct.textContent = `${Math.round(v * 100)}% VDD`;
+    Z.sense.textContent = corrupt[r][c] ? "bit was lost!" : lostNow ? "below VDD/2 → will read 0" : (v >= 0.5 ? "will read as 1" : "will read as 0");
+    Z.sense.setAttribute("style", lostNow || corrupt[r][c] ? "fill:var(--warn)" : "");
+    const zp = S.zp && r === S.row ? S.zp : null;
+    const diff = v - bl;
+    moveDots(Z.dN, Z.pN, zp ? zp.prog : 0, diff < 0, diff > 0 ? AMBER : GREEN, !!zp && Math.abs(diff) > 0.015);
+  }
+}
+
+/* ---------------- scope ---------------- */
+let samples = [];
+const scope = $("#scope"), sctx = scope.getContext("2d");
+const probe = document.createElement("i"); probe.style.display = "none"; document.body.appendChild(probe);
+function rc(c){ probe.style.color = ""; probe.style.color = c; return getComputedStyle(probe).color; }
+function lanes(){
+  const r = zr, c = zc;
+  if (mode === "general") return [[`WL${r}`, S.wl[r], CYAN], [`BL (bit ${3 - c})`, S.blDriven ? S.bl[c] : 0.5, AMBER, !S.blDriven], ["WE", S.we ? 1 : 0, GREEN], ["RD valid", S.rd[c] != null ? 1 : 0, "var(--fg)"]];
+  if (mode === "sram") return [[`WL${r}`, S.wl[r], CYAN], [`BL`, S.bl[c], AMBER], [`BL'`, S.blb[c], "color-mix(in srgb, var(--hi) 55%, var(--panel))"], ["SA en", S.sae ? 1 : 0, "var(--fg)"]];
+  return [[`WL${r}`, S.wl[r], CYAN], [`BL`, S.bl[c], AMBER, false, true], [`V cell`, cell[r][c], "var(--box)", false, true], ["SA en", S.sae ? 1 : 0, "var(--fg)"]];
+}
+function sample(){ samples.push({ t: simT, v: lanes().map(l => l[1]), f: lanes().map(l => !!l[3]) }); while (samples.length && simT - samples[0].t > 10.5) samples.shift(); }
+function drawScope(){
+  const dpr = window.devicePixelRatio || 1, W = scope.clientWidth, H = 150;
+  if (scope.width !== Math.round(W * dpr)){ scope.width = Math.round(W * dpr); scope.height = H * dpr; }
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.clearRect(0, 0, W, H);
+  const L = lanes(), n = L.length, lh = (H - 6) / n, x0 = 70, x1 = W - 6;
+  sctx.font = "500 11px 'IBM Plex Mono', monospace";
+  L.forEach((ln, k) => {
+    const top = 3 + k * lh, yv = v => top + lh - 6 - v * (lh - 12);
+    sctx.fillStyle = rc("var(--muted)"); sctx.fillText(ln[0], 4, top + lh / 2 + 4);
+    sctx.strokeStyle = rc("var(--line)"); sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(x0, top + lh - 0.5); sctx.lineTo(x1, top + lh - 0.5); sctx.stroke();
+    if (ln[4]){ sctx.setLineDash([3, 3]); sctx.strokeStyle = rc("var(--wire)"); sctx.beginPath(); sctx.moveTo(x0, yv(0.5)); sctx.lineTo(x1, yv(0.5)); sctx.stroke(); sctx.setLineDash([]); }
+    sctx.strokeStyle = rc(ln[2]); sctx.lineWidth = 2; sctx.beginPath();
+    let started = false;
+    for (const s of samples){
+      const x = x1 - (simT - s.t) / 10 * (x1 - x0);
+      if (x < x0) continue;
+      const y = yv(s.v[k]);
+      if (!started){ sctx.moveTo(x, y); started = true; } else sctx.lineTo(x, y);
+    }
+    sctx.stroke();
+  });
+}
+
+/* ---------------- narration & controls ---------------- */
+const IDLE = {
+  general: "An 8 × 4 memory is a grid of 32 one-bit cells: 8 rows (words) × 4 columns (bits). The 3-bit address drives a 3:8 decoder that turns on exactly one word line. Each column shares one bit line that carries the bit out (read) or in (write). Pick an address, then press Read or Write.",
+  sram: "Same grid, but every cell is a 6-transistor SRAM cell: two cross-coupled inverters hold the bit, and two access transistors connect it to BL and BL' when its word line is high. Click any cell to look inside it, then Read or Write.",
+  dram: "Same grid, but every cell is one transistor + one capacitor. The bit is stored as charge, and the charge leaks away, so a refresh controller keeps reading and rewriting one row after another. Watch the “time since last refresh” bars, then turn Auto refresh off to see bits get lost."
+};
+function renderNarr(){
+  const ol = $("#steps"); ol.innerHTML = "";
+  const op = cur || lastDone;
+  if (!op){ $("#opTitle").textContent = "Idle"; $("#desc").textContent = IDLE[mode]; $("#hint").textContent = ""; return; }
+  $("#opTitle").textContent = op.title + (cur ? "" : " · done");
+  op.phases.forEach((ph, k) => {
+    const li = document.createElement("li"); li.textContent = ph.name;
+    if (!cur || k < cur.i) li.className = "done";
+    else if (k === cur.i && !waiting) li.className = "cur";
+    ol.appendChild(li);
+  });
+  if (cur){
+    $("#desc").textContent = cur.curText || "";
+    $("#hint").textContent = waiting ? `Step done. Press “Next step” for: ${cur.phases[cur.i].name}` : "";
+  } else {
+    $("#desc").textContent = op.kind === "refresh"
+      ? "Refresh is a read without output: open the row, sense each bit, and write the full charge back. The counter then moves on to the next row."
+      : op.kind === "read" ? (mode === "dram" ? `Read complete: RD = ${S.rd.join("")}. The read was destructive, but the restore step put the full charge back.` : `Read complete: RD = ${S.rd.join("")}. The stored word is unchanged.`)
+      : `Write complete. The word is stored in its row.` + (mode === "dram" ? " Its charge is now leaking, and the refresh counter will come back to it." : "");
+    $("#hint").textContent = "";
+  }
+}
+let toastTimer = null;
+function showToast(msg){ const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", 9000); }
+function userBusy(){ return (cur && cur.user) || queue.some(o => o.user); }
+function updateButtons(){
+  const b = userBusy();
+  $("#btnRead").disabled = b; $("#btnWrite").disabled = b; const bp = $("#bplay"); if (bp) bp.disabled = b;
+  $("#btnNext").disabled = !waiting;
+  $("#btnRefOne").disabled = !!(cur && cur.kind === "refresh") || queue.some(o => o.kind === "refresh");
+}
+function refreshControls(){
+  document.querySelectorAll("#addrBtns button").forEach((b, k) => b.classList.toggle("on", k === addr));
+  document.querySelectorAll("#wdBtns button").forEach((b, k) => { b.classList.toggle("on", wdata[k] === 1); b.firstChild.textContent = wdata[k]; });
+}
+(function initControls(){
+  const ab = $("#addrBtns");
+  for (let r = 0; r < ROWS; r++){ const b = document.createElement("button"); b.innerHTML = `${r}<small>${bin(r)}</small>`; b.onclick = () => { addr = r; zr = r; refreshControls(); }; ab.appendChild(b); }
+  const wb = $("#wdBtns");
+  for (let i = 0; i < COLS; i++){ const b = document.createElement("button"); b.innerHTML = `0<small>D${3 - i}</small>`; b.onclick = () => { wdata[i] ^= 1; refreshControls(); }; wb.appendChild(b); }
+  $("#btnRead").onclick = () => { if (userBusy()) return; queue.unshift(opRead(addr)); updateButtons(); };
+  $("#btnWrite").onclick = () => { if (userBusy()) return; queue.unshift(opWrite(addr, wdata)); updateButtons(); };
+  $("#btnNext").onclick = () => { if (!waiting) return; waiting = false; startPhase(); updateButtons(); };
+  $("#stepChk").onchange = e => { stepMode = e.target.checked; if (!stepMode && waiting){ waiting = false; startPhase(); updateButtons(); } };
+  $("#btnPause").onclick = () => { paused = !paused; $("#btnPause").textContent = paused ? "Resume" : "Pause"; };
+  $("#speedSel").onchange = e => { speed = parseFloat(e.target.value); };
+  $("#btnReset").onclick = () => setMode(mode);
+  $("#refChk").onchange = e => { autoRefresh = e.target.checked; };
+  $("#btnRefOne").onclick = () => { queue.push(opRefresh(refCounter)); refCounter = (refCounter + 1) % ROWS; updateButtons(); };
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  refreshControls();
+})();
+
+const CAPS = {
+  general: "Abstract view: a cell stores one bit. Its word line decides whether it is connected to the column's bit line.",
+  sram: "6T SRAM cell: two cross-coupled inverters (4 transistors) form a loop that holds Q and Q'. Two access transistors, gated by WL, connect Q to BL and Q' to BL'.",
+  dram: "1T1C DRAM cell: the bit is charge on a tiny capacitor (charged = 1, empty = 0). WL turns on the access transistor to connect the capacitor to the bit line."
+};
+function setMode(m){
+  mode = m;
+  document.body.classList.remove("m-general", "m-sram", "m-dram"); document.body.classList.add("m-" + m);
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  queue = []; cur = null; lastDone = null; waiting = false;
+  resetMem(); resetSignals(); buildArray(); buildZoom(); samples = [];
+  $("#arrTitle").textContent = m === "general" ? "Memory array · 8 rows × 4 columns" : m === "sram" ? "SRAM array · 8 × 4 of 6T cells" : "DRAM array · 8 × 4 of 1T1C cells + refresh controller";
+  $("#zoomCap").textContent = CAPS[m];
+  $("#toast").style.display = "none";
+  renderNarr(); updateButtons();
+}
+
+/* ---------------- block view: the whole memory as one symbol ---------------- */
+const blk = $("#blk"), B = { rows: [], a: [], aw: [], wd: [], ww: [], rd: [] };
+const BAY = [92, 122, 152], BWX = [205, 235, 265, 295], BRY = [96, 132, 168, 204], wrY = r => 66 + r * 24;
+DD.block(blk, 150, 44, 170, 222);
+DD.text(blk, 158, 62, "8 × 4 MEMORY", "sym-name", "start");
+B.kind = DD.text(blk, 235, 284, "", "port");
+for (let r = 0; r < ROWS; r++){
+  const y = wrY(r) + 4;
+  B.rows.push({ r: el("rect", { x: 160, y, width: 150, height: 20, rx: 4, class: "wrow" }, blk),
+                t: DD.text(blk, 168, y + 14, "", "lbl wtxt", "start") });
+}
+/* address bits on the left (control), WE below them */
+BAY.forEach((y, k) => {
+  B.aw.push(DD.wire(blk, [[78, y], [150, y]], "ctrl"));
+  B.a.push(DD.pin(blk, 78, y, "A" + (2 - k), { ctrl: 1, onToggle: v => { addr = (addr & ~(4 >> k)) | (v ? 4 >> k : 0); zr = addr; refreshControls(); } }));
+});
+B.we = DD.wire(blk, [[60, 210], [150, 210]], "ctrl");
+DD.text(blk, 54, 214, "WE", "lbl", "end");
+B.weT = DD.text(blk, 66, 204, "0", "lbl val v0", "start");
+/* write data on top */
+BWX.forEach((x, i) => {
+  B.ww.push(DD.wire(blk, [[x, 26], [x, 44]]));
+  B.wd.push(DD.pin(blk, x + 12, 14, "", { onToggle: () => { wdata[i] ^= 1; refreshControls(); } }));
+  DD.text(blk, x, 40, "", "port");
+});
+DD.text(blk, 186, 18, "WD", "port", "end");
+/* read data out on the right, one lamp per bit */
+BRY.forEach((y, i) => {
+  const w = DD.wire(blk, [[320, y], [356, y]]);
+  B.rd.push({ w, led: DD.led(blk, 366, y, 9, "RD" + (3 - i)) });
+});
+const bAddrPath = k => `M78,${BAY[k]}H150`, bWdPath = i => `M${BWX[i]},26V44`, bRdPath = i => `M320,${BRY[i]}H356`;
+let bGen = 0;
+/* an operation starts: the address fills in (and WD for a write); when a read has its data, RD fills out */
+async function blockAnim(op){
+  if (op.kind === "refresh") return;
+  const my = ++bGen, bits = bin(op.row);
+  const ps = BAY.map((_, k) => DD.token(blk, bAddrPath(k), { value: +bits[k], ctrl: 1, dur: 400 }));
+  if (op.kind === "write") op.data.forEach((v, i) => ps.push(DD.token(blk, bWdPath(i), { value: v, dur: 400 })));
+  await Promise.all(ps);
+  if (op.kind !== "read") return;
+  while (my === bGen && S.rd.every(v => v == null)) await DD.sleep(80);
+  if (my !== bGen) return;
+  S.rd.forEach((v, i) => DD.token(blk, bRdPath(i), { value: v, dur: 400 }));
+}
+function renderBlock(){
+  const busy = !!cur && cur.user, a = busy ? cur.row : addr, bits = bin(a);
+  B.kind.textContent = mode === "general" ? "32 one-bit cells" : mode === "sram" ? "32 six-transistor SRAM cells" : "32 one-transistor DRAM cells + refresh";
+  BAY.forEach((_, k) => { const v = +bits[k]; B.a[k].set(v); DD.setHi(B.aw[k], v); });
+  DD.setHi(B.we, S.we); DD.setVal(B.weT, S.we ? 1 : 0);
+  const wd = S.wd || wdata;
+  BWX.forEach((_, i) => { B.wd[i].set(wd[i]); DD.setHi(B.ww[i], wd[i]); });
+  for (let r = 0; r < ROWS; r++){
+    const R = B.rows[r], lost = mode === "dram" && cell[r].some((v, i) => (stored[r][i] === 1 && v < 0.5) || corrupt[r][i]);
+    R.t.textContent = `${bin(r)}   ${rowStr(r)}` + (mode === "dram" ? "" : `  (${parseInt(rowStr(r), 2)})`);
+    R.r.setAttribute("class", "wrow" + (cur && S.row === r ? " act" : r === a ? " sel" : "") + (lost ? " lost" : ""));
+    R.t.classList.toggle("lost", lost);
+  }
+  S.rd.forEach((v, i) => { B.rd[i].led.set(v === 1); DD.setHi(B.rd[i].w, v === 1); });
+  $("#bfn").textContent = cur && cur.kind === "write" ? `WE = 1: word[${cur.row}] ← ${wdStr(cur.data)}`
+    : cur && cur.kind === "refresh" ? `refresh: row ${S.row} is read and written back`
+    : `A = ${bin(a)} → word[${a}] = ${rowStr(a)}` + (S.rd.some(v => v != null) ? `, RD = ${S.rd.map(v => v == null ? "–" : v).join("")}` : "");
+}
+$("#bplay").onclick = () => { if (!userBusy()){ queue.unshift(opRead(addr)); updateButtons(); } };
+
+/* ---------------- loop ---------------- */
+let last = performance.now();
+function frame(ts){
+  let dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+  if (!paused && !waiting){
+    const sdt = dt * speed; simT += sdt;
+    if (mode === "dram") leak(sdt);
+    autoRef(); step(sdt); sample();
+  }
+  renderArray(); renderZoom(); drawScope(); renderBlock();
+  requestAnimationFrame(frame);
+}
+setMode("general");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

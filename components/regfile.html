@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Register File</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* on phones keep the schematic legible and let its panel scroll sideways */
+  #sch { min-width: 620px; }
+  /* one register row inside the block symbol */
+  .sch .cellbox { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; transition: fill .2s, stroke .2s; }
+  .sch .cellbox.rd { fill: var(--ctrl-soft); stroke: var(--ctrl); }
+  .sch .cellbox.pend { stroke: var(--hi); stroke-width: 2; stroke-dasharray: 5 3; }
+  .sch .cellbox.hot { fill: var(--hi-soft); }
+  .sch .box.pend { stroke: var(--hi); stroke-dasharray: 6 4; }
+  .sch .rowt { font-size: 12px; }
+  /* register picker buttons */
+  .pick4 { display: flex; gap: 4px; }
+  .pick4 .bit { min-width: 40px; height: 34px; font-size: .9rem; color: var(--fg); }
+  .wd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .wd input[type="range"] { flex: 1; min-width: 120px; }
+  .wd output { font-family: var(--mono); font-size: .9rem; min-width: 8.5em; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#regfile">← All components</a>
+    <p class="kicker">Memory</p>
+    <h1>Register File</h1>
+    <p>Four 8-bit registers, x0 to x3, with two read ports and one write port. Reads are combinational: rs1 and rs2 pick RD1 and RD2 through 4-to-1 muxes. Writes are clocked: a 2-to-4 decoder with enable WE loads WD into x[rd] on the rising edge.</p>
+  </header>
+
+  <section class="panel blockview">
+    <div>
+      <h2>Block view</h2>
+      <svg id="blk" class="sch" viewBox="0 20 400 280" width="400" height="280" role="img"
+           aria-label="Register file symbol: rs1, rs2, rd, WE and WD enter on the left, the clock at the bottom, RD1 and RD2 leave on the right. The four registers are shown inside."></svg>
+    </div>
+    <div class="say">
+      <h2>What it does</h2>
+      <p>Two registers can be read at once, with no clock. One register can be written, and only at a rising clock edge with WE = 1.</p>
+      <div class="fn" id="bfn"></div>
+      <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
+    </div>
+  </section>
+
+  <div class="top">
+    <section class="panel scroll">
+      <h2>4 × 8 register file</h2>
+      <svg id="sch" class="sch" viewBox="0 0 740 470" width="740" height="470" role="img"
+           aria-label="A 2-to-4 decoder enabled by WE drives the load input of one of four 8-bit registers. WD feeds all four. Each register output fans out to two 4-to-1 multiplexers selected by rs1 and rs2, giving RD1 and RD2."></svg>
+      <div class="legend">
+        <span><i class="lo"></i>0 / idle</span><span><i class="hi"></i>data (non-zero)</span><span><i class="ctrl"></i>select, ld, WE, clk at 1</span>
+        <span>Dashed register = written at the next edge</span>
+      </div>
+    </section>
+
+    <section class="panel ctl">
+      <h2>Controls</h2>
+      <div class="row"><span class="lab">rs1</span><div class="pick4" id="p-rs1"></div></div>
+      <div class="row"><span class="lab">rs2</span><div class="pick4" id="p-rs2"></div></div>
+      <div class="row"><span class="lab">rd</span><div class="pick4" id="p-rd"></div></div>
+      <div class="row">
+        <button class="sw" id="we"><span class="dot"></span><code>WE</code> <span class="st">1</span></button>
+      </div>
+      <div class="wd"><span class="lab">WD</span><input type="range" id="wd" min="0" max="255" value="14" aria-label="Write data"><output id="wdv"></output></div>
+      <div class="readout"><b id="rd1">0</b><span id="rd1s">RD1 = x1</span></div>
+      <div class="readout"><b id="rd2">0</b><span id="rd2s">RD2 = x2</span></div>
+      <div class="fn" id="fn"></div>
+      <div class="row">
+        <button class="btn primary" id="clk">Pulse clock ⏵</button>
+        <button class="btn" id="play">Play example</button>
+        <button class="btn" id="reset">Reset</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel scroll">
+    <h2>Timing diagram</h2>
+    <svg id="tim" role="img" aria-label="Timing diagram of clk, WE, rd, WD and the four registers"></svg>
+    <p class="note">One column per clock cycle. Registers change only at a rising edge, and only x[rd] with WE = 1.</p>
+  </section>
+
+  <section class="notes">
+    <div><h3>Reads need no clock</h3><p>RD1 and RD2 are mux outputs, so they follow rs1, rs2 and the stored values right away. Both ports can even read the same register.</p></div>
+    <div><h3>One write per edge</h3><p>The decoder raises exactly one ld line, and only when WE = 1. The other three registers keep their values.</p></div>
+    <div><h3>Read after write</h3><p>A value written at an edge is visible on the read ports right after that edge, which is why a CPU can use a result in the next cycle.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var S, hist, x0s, busy = false;
+  function init() { S = { reg: [0, 5, 9, 8], rs1: 1, rs2: 2, rd: 3, we: 1, wd: 14 }; hist = []; x0s = S.reg.slice(); }
+  init();
+  function b8(v) { var s = DD.bin(v, 8); return s.slice(0, 4) + ' ' + s.slice(4); }
+  function b2(v) { return DD.bin(v, 2); }
+
+  /* ================= detailed schematic ================= */
+  var svg = document.getElementById('sch');
+  var RY = [60, 140, 220, 300], RH = 56, RX = 270, RW = 150;
+  var M1 = DD.muxShape(svg, 540, 40, 40, 170, 4), M2 = DD.muxShape(svg, 540, 250, 40, 170, 4);
+  var FX = [446, 462, 478, 494];
+
+  /* decoder: rd and WE in, one ld line out per register */
+  DD.block(svg, 90, 60, 80, 296, { title: '2 : 4', sub: 'decoder' });
+  var wRd = [DD.wire(svg, [[56, 150], [90, 150]], 'ctrl'), DD.wire(svg, [[56, 190], [90, 190]], 'ctrl')];
+  var wWe = DD.wire(svg, [[56, 290], [90, 290]], 'ctrl');
+  DD.text(svg, 96, 154, 'a1', 'lbl small', 'start'); DD.text(svg, 96, 194, 'a0', 'lbl small', 'start');
+  DD.text(svg, 96, 294, 'EN', 'lbl small', 'start');
+  var pRd = [
+    DD.pin(svg, 56, 150, 'rd1', { ctrl: 1, onToggle: function (v) { if (busy) return; S.rd = (v << 1) | (S.rd & 1); changed('w'); } }),
+    DD.pin(svg, 56, 190, 'rd0', { ctrl: 1, onToggle: function (v) { if (busy) return; S.rd = (S.rd & 2) | v; changed('w'); } })
+  ];
+  var pWe = DD.pin(svg, 56, 290, 'WE', { ctrl: 1, onToggle: function (v) { if (busy) return; S.we = v; changed('w'); } });
+
+  /* WD bus feeds every register's D */
+  var wdT = DD.text(svg, 230, 20, '', 'lbl val');
+  var wWd = [DD.wire(svg, [[230, 28], [230, RY[3] + 14]], 'bus')];
+  DD.slash(svg, 230, 44, 8);
+  /* clock to every register */
+  var wClk = [DD.wire(svg, [[56, 440], [250, 440], [250, RY[0] + 46]], 'ctrl')];
+  var pClk = DD.pin(svg, 56, 440, 'clk', { ctrl: 1, onToggle: function () { pulseClock(); } });
+  var edge = DD.el('path', { d: 'M56,440H250V' + (RY[0] + 46), 'class': 'edge' }, svg);
+
+  var R = RY.map(function (y, i) {
+    var r = {};
+    r.ld = DD.wire(svg, [[170, y + 30], [RX, y + 30]], 'ctrl');
+    DD.text(svg, 176, y + 26, 'ld' + i, 'lbl small', 'start');
+    r.d = DD.wire(svg, [[230, y + 14], [RX, y + 14]], 'bus');
+    if (i < 3) wWd.push(DD.dot(svg, 230, y + 14));
+    r.clk = DD.wire(svg, [[250, y + 46], [RX, y + 46]], 'ctrl');
+    if (i > 0) wClk.push(DD.dot(svg, 250, y + 46, 'ctrl'));
+    r.box = DD.block(svg, RX, y, RW, RH, { clk: 46 });
+    DD.text(svg, RX + 14, y + 18, 'D', 'lbl small', 'start');
+    DD.text(svg, RX + 14, y + 34, 'ld', 'lbl small', 'start');
+    DD.text(svg, RX + RW - 6, y + 14, 'x' + i, 'lbl small', 'end');
+    r.t = DD.text(svg, RX + 80, y + 36, '', 'lbl val');
+    /* the output fans out to both read muxes */
+    var oy = y + 28;
+    r.q = DD.wire(svg, [[RX + RW, oy], [FX[i], oy]], 'bus');
+    r.p1 = 'M' + FX[i] + ',' + oy + 'V' + M1.ins[i][1] + 'H540';
+    r.p2 = 'M' + FX[i] + ',' + oy + 'V' + M2.ins[i][1] + 'H540';
+    r.f1 = DD.wire(svg, r.p1, 'bus'); r.f2 = DD.wire(svg, r.p2, 'bus');
+    r.dot = DD.dot(svg, FX[i], oy);
+    r.wdPath = 'M230,28V' + (y + 14) + 'H' + RX;
+    r.clkPath = 'M56,440H250V' + (y + 46) + 'H' + RX;
+    return r;
+  });
+  [M1, M2].forEach(function (m) { m.ins.forEach(function (p, i) { DD.text(svg, 545, p[1] + 4, b2(i), 'lbl small', 'start'); }); });
+  var mIn1 = DD.wire(svg, 'M542,0', 'bus'), mIn2 = DD.wire(svg, 'M542,0', 'bus');   /* the input each mux passes */
+
+  /* read selects: two pins per port, merged into a 2-bit select bus */
+  function selPins(name, key, yPin, yBus, yMux) {
+    var w = [DD.wire(svg, [[536, yBus], [584, yBus]], 'ctrl'), DD.wire(svg, [[560, yBus], [560, yMux]], 'ctrl'),
+             DD.wire(svg, [[536, yPin + (yBus > yPin ? 12 : -12)], [536, yBus]], 'ctrl'),
+             DD.wire(svg, [[584, yPin + (yBus > yPin ? 12 : -12)], [584, yBus]], 'ctrl')];
+    DD.text(svg, 516, yPin + 4, name, 'lbl', 'end');
+    var p = [DD.pin(svg, 548, yPin, '', { ctrl: 1, onToggle: function (v) { if (busy) return; S[key] = (v << 1) | (S[key] & 1); changed(key); } }),
+             DD.pin(svg, 596, yPin, '', { ctrl: 1, onToggle: function (v) { if (busy) return; S[key] = (S[key] & 2) | v; changed(key); } })];
+    return { w: w, p: p, path: 'M560,' + yBus + 'V' + yMux };
+  }
+  var sel1 = selPins('rs1', 'rs1', 14, 30, M1.top), sel2 = selPins('rs2', 'rs2', 456, 440, M2.bottom);
+
+  /* outputs */
+  var o1 = DD.wire(svg, [[580, M1.out[1]], [650, M1.out[1]]], 'bus'), o2 = DD.wire(svg, [[580, M2.out[1]], [650, M2.out[1]]], 'bus');
+  DD.text(svg, 656, M1.out[1] + 4, 'RD1', 'lbl title', 'start'); DD.text(svg, 656, M2.out[1] + 4, 'RD2', 'lbl title', 'start');
+  var o1t = DD.text(svg, 656, M1.out[1] + 24, '', 'lbl val', 'start'), o2t = DD.text(svg, 656, M2.out[1] + 24, '', 'lbl val', 'start');
+  var oPath1 = 'M580,' + M1.out[1] + 'H650', oPath2 = 'M580,' + M2.out[1] + 'H650';
+
+  /* ================= block view ================= */
+  var blk = document.getElementById('blk');
+  DD.block(blk, 140, 40, 150, 214);
+  DD.text(blk, 148, 60, 'REGISTER FILE', 'sym-name', 'start');
+  var cellY = function (i) { return 72 + i * 42; };
+  var cells = [0, 1, 2, 3].map(function (i) {
+    var c = DD.el('rect', { x: 150, y: cellY(i), width: 130, height: 32, rx: 5, 'class': 'cellbox' }, blk);
+    var t = DD.text(blk, 158, cellY(i) + 21, '', 'lbl rowt', 'start');
+    return { r: c, t: t };
+  });
+  var bIn = {}, bInT = {}, bY = { rs1: 78, rs2: 106, rd: 150, we: 186, wd: 226 };
+  ['rs1', 'rs2', 'rd'].forEach(function (k) {
+    bIn[k] = DD.wire(blk, [[70, bY[k]], [140, bY[k]]], 'ctrl');
+    bInT[k] = DD.text(blk, 66, bY[k] + 4, '', 'port', 'end');
+  });
+  bIn.we = DD.wire(blk, [[70, bY.we], [140, bY.we]], 'ctrl');
+  var bpWe = DD.pin(blk, 70, bY.we, 'WE', { ctrl: 1, onToggle: function (v) { if (busy) return; S.we = v; changed('w'); } });
+  bIn.wd = DD.wire(blk, [[60, bY.wd], [140, bY.wd]], 'bus');
+  DD.slash(blk, 100, bY.wd, 8);
+  bInT.wd = DD.text(blk, 56, bY.wd + 4, '', 'port', 'end');
+  DD.el('polyline', { points: '205,254 215,242 225,254', 'class': 'clk-tri' }, blk);
+  var bClk = DD.wire(blk, [[110, 286], [215, 286], [215, 254]], 'ctrl');
+  var bpClk = DD.pin(blk, 110, 286, 'clk', { ctrl: 1, onToggle: function () { pulseClock(); } });
+  var bEdge = DD.el('path', { d: 'M110,286H215V254', 'class': 'edge' }, blk);
+  var bOut1 = DD.wire(blk, [[290, 110], [350, 110]], 'bus'), bOut2 = DD.wire(blk, [[290, 190], [350, 190]], 'bus');
+  DD.text(blk, 354, 114, 'RD1', 'port', 'start'); DD.text(blk, 354, 194, 'RD2', 'port', 'start');
+  var bO1t = DD.text(blk, 296, 102, '', 'lbl val', 'start'), bO2t = DD.text(blk, 296, 182, '', 'lbl val', 'start');
+  var bR1 = DD.wire(blk, 'M0,0', 'inside'), bR2 = DD.wire(blk, 'M0,0', 'inside'), bW = DD.wire(blk, 'M0,0', 'inside');
+  function bReadPath(i, y) { return 'M280,' + (cellY(i) + 16) + 'H285V' + y + 'H290'; }
+  function bWritePath(i) { return 'M140,' + bY.wd + 'H145V' + (cellY(i) + 16) + 'H150'; }
+
+  /* ================= controls ================= */
+  ['rs1', 'rs2', 'rd'].forEach(function (k) {
+    var box = document.getElementById('p-' + k);
+    for (var i = 0; i < 4; i++) (function (i) {
+      var b = document.createElement('button'); b.className = 'bit ctrl'; b.type = 'button'; b.textContent = 'x' + i; b.dataset.i = i;
+      b.addEventListener('click', function () { if (busy) return; S[k] = i; changed(k === 'rd' ? 'w' : k); });
+      box.appendChild(b);
+    })(i);
+  });
+  var setWe = DD.swButton(document.getElementById('we'), function () { return S.we; }, function (v) { if (busy) return; S.we = v; changed('w'); });
+  var wdIn = document.getElementById('wd');
+  wdIn.addEventListener('input', function () { if (busy) { wdIn.value = S.wd; return; } S.wd = +wdIn.value; changed('w'); });
+  var tim = new DD.Timing(document.getElementById('tim'));
+
+  /* ================= render: the whole picture from state ================= */
+  function render() {
+    var a = S.reg[S.rs1], b = S.reg[S.rs2];
+    /* detailed */
+    pRd[0].set(S.rd >> 1); pRd[1].set(S.rd & 1); pWe.set(S.we); pClk.set(busy ? 1 : 0);
+    DD.setHi(wRd[0], S.rd >> 1); DD.setHi(wRd[1], S.rd & 1); DD.setHi(wWe, S.we); DD.setHi(wClk, busy ? 1 : 0);
+    wdT.textContent = 'WD = ' + b8(S.wd) + '  (' + S.wd + ')';
+    DD.setHi(wWd, S.wd);
+    R.forEach(function (r, i) {
+      var ld = S.we && i === S.rd;
+      DD.setHi(r.ld, ld); DD.setHi(r.clk, busy ? 1 : 0);
+      DD.setHi(r.d, ld && S.wd); DD.flow(r.d, ld);
+      r.box.rect.classList.toggle('pend', !!ld);
+      DD.setVal(r.t, b8(S.reg[i])); r.t.classList.toggle('v1', S.reg[i] > 0); r.t.classList.toggle('v0', !S.reg[i]);
+      DD.setHi([r.q, r.dot], S.reg[i]);
+      DD.setHi(r.f1, i === S.rs1 && S.reg[i]); DD.flow(r.f1, i === S.rs1);
+      DD.setHi(r.f2, i === S.rs2 && S.reg[i]); DD.flow(r.f2, i === S.rs2);
+    });
+    mIn1.setAttribute('d', 'M542,' + M1.ins[S.rs1][1] + 'L578,' + M1.out[1]); DD.setHi(mIn1, a);
+    mIn2.setAttribute('d', 'M542,' + M2.ins[S.rs2][1] + 'L578,' + M2.out[1]); DD.setHi(mIn2, b);
+    sel1.p[0].set(S.rs1 >> 1); sel1.p[1].set(S.rs1 & 1); DD.setHi(sel1.w, S.rs1 > 0);
+    sel2.p[0].set(S.rs2 >> 1); sel2.p[1].set(S.rs2 & 1); DD.setHi(sel2.w, S.rs2 > 0);
+    DD.setHi(o1, a); DD.setHi(o2, b);
+    DD.setVal(o1t, b8(a)); o1t.classList.toggle('v1', a > 0); o1t.classList.toggle('v0', !a);
+    DD.setVal(o2t, b8(b)); o2t.classList.toggle('v1', b > 0); o2t.classList.toggle('v0', !b);
+
+    /* block view */
+    cells.forEach(function (c, i) {
+      c.t.textContent = 'x' + i + '  ' + b8(S.reg[i]);
+      c.r.classList.toggle('rd', i === S.rs1 || i === S.rs2);
+      c.r.classList.toggle('pend', !!(S.we && i === S.rd));
+    });
+    bInT.rs1.textContent = 'rs1 ' + b2(S.rs1); bInT.rs2.textContent = 'rs2 ' + b2(S.rs2); bInT.rd.textContent = 'rd ' + b2(S.rd);
+    bInT.wd.textContent = 'WD ' + S.wd;
+    DD.setHi(bIn.rs1, S.rs1 > 0); DD.setHi(bIn.rs2, S.rs2 > 0); DD.setHi(bIn.rd, S.rd > 0); DD.setHi(bIn.we, S.we); DD.setHi(bIn.wd, S.wd);
+    bpWe.set(S.we); bpClk.set(busy ? 1 : 0); DD.setHi(bClk, busy ? 1 : 0);
+    bR1.setAttribute('d', bReadPath(S.rs1, 110)); bR2.setAttribute('d', bReadPath(S.rs2, 190));
+    DD.setHi(bR1, a); DD.setHi(bR2, b); DD.flow([bR1, bR2], 1);
+    bW.setAttribute('d', bWritePath(S.rd)); DD.setHi(bW, S.we && S.wd); DD.flow(bW, S.we); bW.style.opacity = S.we ? 1 : 0;
+    DD.setHi(bOut1, a); DD.setHi(bOut2, b);
+    DD.setVal(bO1t, b8(a)); DD.setVal(bO2t, b8(b));
+    document.getElementById('bfn').textContent = 'RD1 = x' + S.rs1 + ' = ' + a + ', RD2 = x' + S.rs2 + ' = ' + b;
+
+    /* controls */
+    ['rs1', 'rs2', 'rd'].forEach(function (k) {
+      document.querySelectorAll('#p-' + k + ' .bit').forEach(function (bt) {
+        var on = +bt.dataset.i === S[k]; bt.classList.toggle('on', on); bt.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+    setWe(S.we); wdIn.value = S.wd;
+    document.getElementById('wdv').textContent = b8(S.wd) + ' = ' + S.wd;
+    document.getElementById('rd1').textContent = a; document.getElementById('rd1s').textContent = 'RD1 = x' + S.rs1 + ' = ' + b8(a);
+    document.getElementById('rd2').textContent = b; document.getElementById('rd2s').textContent = 'RD2 = x' + S.rs2 + ' = ' + b8(b);
+    var fn = document.getElementById('fn');
+    fn.textContent = S.we ? 'Next edge: x' + S.rd + ' ← ' + S.wd : 'Next edge: WE = 0, nothing is written';
+    drawTiming();
+  }
+
+  function drawTiming() {
+    var all = hist.concat([{ we: S.we, rd: S.rd, wd: S.wd }]), N = all.length;
+    var states = [x0s].concat(hist.map(function (h) { return h.after; }));
+    var rows = [
+      { label: 'clk', kind: 'clk' },
+      { label: 'WE', kind: 'bit', values: DD.Timing.full(all.map(function (h) { return h.we; })) },
+      { label: 'rd', kind: 'bus', values: DD.Timing.full(all.map(function (h) { return 'x' + h.rd; })) },
+      { label: 'WD', kind: 'bus', values: DD.Timing.full(all.map(function (h) { return h.wd; })) }
+    ];
+    for (var i = 0; i < 4; i++) (function (i) {
+      rows.push({ label: 'x' + i, kind: 'bus', values: DD.Timing.registered(states.map(function (s) { return s[i]; }), N) });
+    })(i);
+    tim.render({ rows: rows, cycles: Math.max(N, 8), edges: hist.length, cw: 70 });
+    var svgT = tim.svg, H = 16 + rows.length * 36 + 18, x = 64 + (N - 1) * 70;
+    svgT.insertBefore(DD.el('rect', { x: x, y: 4, width: 70, height: H - 14, 'class': 't-now' }), svgT.firstChild);
+    DD.text(svgT, x + 35, H - 3, 'next edge', 't-small');
+  }
+
+  /* ================= propagation: a newer change cancels an older animation ================= */
+  var gen = 0;
+  /* a read select changed: the select fills in, then the chosen register's value fills out to RD */
+  async function animateRead(port) {
+    var my = ++gen, one = port === 'rs1', i = S[port], v = S.reg[i], r = R[i];
+    await Promise.all([DD.token(svg, (one ? sel1 : sel2).path, { value: i, ctrl: 1, dur: 300 }),
+                       DD.token(blk, 'M70,' + bY[port] + 'H140', { value: i, ctrl: 1, dur: 300 })]);
+    if (my !== gen) return;
+    await Promise.all([DD.token(svg, one ? r.p1 : r.p2, { value: v, dur: 450 }),
+                       DD.token(blk, bReadPath(i, one ? 110 : 190), { value: v, dur: 300 })]);
+    if (my !== gen) return;
+    await Promise.all([DD.token(svg, one ? oPath1 : oPath2, { value: v, dur: 300 }),
+                       DD.token(blk, one ? 'M290,110H350' : 'M290,190H350', { value: v, dur: 300 })]);
+  }
+  function changed(what) {
+    render();
+    if (what === 'rs1' || what === 'rs2') animateRead(what);
+    else ++gen;
+  }
+
+  /* clock edge: clk fills in, WD fills into x[rd] (when WE = 1), then the new value is stored */
+  function pulseClock() {
+    if (busy) return Promise.resolve();
+    busy = true; var my = ++gen;
+    var rec = { we: S.we, rd: S.rd, wd: S.wd, after: null }, tgt = R[S.rd];
+    if (!hist.length) x0s = S.reg.slice();
+    render();
+    DD.restart(edge, 'flash-once'); DD.restart(bEdge, 'flash-once');
+    R.forEach(function (r) { DD.token(svg, r.clkPath, { value: 1, ctrl: 1, dur: 300 }); });
+    DD.token(blk, 'M110,286H215V254', { value: 1, ctrl: 1, dur: 300 });
+    if (S.we) {
+      DD.token(svg, tgt.wdPath, { value: S.wd, dur: 500 });
+      DD.token(blk, bWritePath(S.rd), { value: S.wd, dur: 400 });
+    }
+    return new Promise(function (res) {
+      setTimeout(function () {
+        if (rec.we) { S.reg[rec.rd] = rec.wd; tgt.box.hot(1); DD.restart(cells[rec.rd].r, 'hot'); }
+        rec.after = S.reg.slice(); hist.push(rec);
+        busy = false; render();
+        setTimeout(function () { tgt.box.hot(0); cells[rec.rd].r.classList.remove('hot'); }, 450);
+        res();
+      }, 600);
+    });
+  }
+  document.getElementById('clk').addEventListener('click', function () { pulseClock(); });
+  document.getElementById('reset').addEventListener('click', function () { if (busy) return; ++gen; init(); render(); });
+
+  /* example: write two registers, read them back, then show that WE = 0 writes nothing */
+  var seq = [
+    { rd: 0, wd: 7, we: 1 }, { rd: 2, wd: 40, we: 1 }, { rs1: 0, rs2: 2 }, { rd: 1, wd: 255, we: 0 }, { rs1: 1, rs2: 3 }
+  ];
+  var playBtn = document.getElementById('play'), bplay = document.getElementById('bplay');
+  async function play() {
+    if (busy || playBtn.disabled) return;
+    playBtn.disabled = bplay.disabled = true;
+    init(); render(); await DD.sleep(500);
+    for (var s = 0; s < seq.length; s++) {
+      var st = seq[s];
+      if ('rs1' in st) {
+        S.rs1 = st.rs1; changed('rs1'); await DD.sleep(DD.reduceMotion ? 700 : 1200);
+        S.rs2 = st.rs2; changed('rs2'); await DD.sleep(DD.reduceMotion ? 700 : 1500);
+      } else {
+        S.rd = st.rd; S.wd = st.wd; S.we = st.we; changed('w'); await DD.sleep(DD.reduceMotion ? 600 : 900);
+        await pulseClock(); await DD.sleep(500);
+      }
+    }
+    playBtn.disabled = bplay.disabled = false;
+  }
+  playBtn.addEventListener('click', play);
+  bplay.addEventListener('click', play);
+
+  render();
+})();
+</script>
+</body>
+</html>

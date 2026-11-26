@@ -293,7 +293,10 @@
     if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
     else document.documentElement.removeAttribute('data-theme');
   }
-  try { var q = new URLSearchParams(location.search).get('theme'); if (q) applyTheme(q); } catch (e) {}
+  /* light by default; ?theme=dark|light|system or the nav shell's message changes it */
+  var q0 = null;
+  try { q0 = new URLSearchParams(location.search).get('theme'); } catch (e) {}
+  applyTheme(q0 || 'light');
   window.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'dd-theme') applyTheme(e.data.theme);
   });

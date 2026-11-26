@@ -23,6 +23,10 @@ window.DD_COMPONENTS = [
   { group: 'Datapath', items: [
     { id: 'alu',           title: '8-bit ALU',            sub: 'add, sub, and, or + zero flag', file: 'components/alu.html' }
   ]},
+  { group: 'Memory', items: [
+    { id: 'regfile',       title: 'Register File',        sub: '4 × 8, two reads, one write',   file: 'components/regfile.html' },
+    { id: 'memory',        title: 'SRAM & DRAM',          sub: '8 × 4 array, 6T and 1T1C cells', file: 'components/memory.html' }
+  ]},
   { group: 'State Machines', items: [
     { id: 'traffic-fsm',   title: 'Traffic Light FSM',    sub: 'Moore machine, two timers',     file: 'components/traffic-fsm.html' },
     { id: 'traffic-fsm-gates', title: 'Traffic FSM: Gates',   sub: 'the logic boxes opened up',     file: 'components/traffic-fsm-gates.html' }

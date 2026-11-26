@@ -12,6 +12,7 @@ No build step and no dependencies. It works straight from the file system or fro
 | Combinational | Multiplexer, Decoder, Priority Encoder, Half & Full Adder, Ripple-Carry Adder, Magnitude Comparator, Array Multiplier, FA Array Multiplier |
 | Sequential | SR Latch, Load/Clear Register, Shift Register, Up Counter |
 | Datapath | 8-bit ALU |
+| Memory | Register File, SRAM & DRAM |
 | State Machines | Traffic Light FSM, Traffic FSM: Gates |
 | Programmable Logic | Inside an FPGA |
 | Processor | A Tiny CPU |
