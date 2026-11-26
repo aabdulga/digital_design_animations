@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Tiny CPU</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* run bar + cycle chooser */
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bar .sp { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
+  .bar .fn { margin-left: auto; }
+  .tl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .tl .g { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .tl .g div { font-family: var(--mono); font-size: .78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl .c { display: grid; grid-template-columns: 1fr 1.6fr; gap: 4px; margin-top: 4px; }
+  .tl button { font: inherit; font-size: .78rem; font-weight: 600; min-height: 32px; padding: 0 4px; border: 1px solid var(--line);
+               border-radius: 5px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .tl button:hover { border-color: var(--hi); }
+  .tl button.cur { background: var(--hi-soft); border-color: var(--hi); color: var(--hi); }
+  .tl button.done { opacity: .5; }
+  @media (max-width: 640px) { .tl .long { display: none; } .tl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bar .fn { margin-left: 0; width: 100%; } }
+
+  /* datapath */
+  #dp { width: 100%; min-width: 640px; }
+  #dp .cu { fill: color-mix(in srgb, var(--ctrl-soft) 35%, var(--panel)); stroke: var(--box); stroke-width: 2; }
+  #dp .ttl { font-family: var(--sans); font-size: 13px; font-weight: 600; fill: var(--fg); }
+  #dp .lb { font-family: var(--sans); font-size: 10.5px; fill: var(--muted); }
+  #dp .mn { font-family: var(--mono); font-size: 12px; fill: var(--fg); }
+  #dp .w { fill: none; stroke: var(--wire); stroke-width: 2; }
+  #dp .f { fill: none; stroke: var(--hi); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0; }
+  #dp .f.on { opacity: 1; stroke-dashoffset: 0; }
+  #dp .f.anim { animation: draw var(--d) cubic-bezier(.33, 1, .68, 1) var(--dl) both; }   /* same fill-once as DD.token */
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  #dp .tag { opacity: 0; transition: opacity .25s; }
+  #dp .tag.on { opacity: 1; }
+  #dp .tag rect { fill: var(--hi); }
+  #dp .tag text { font-family: var(--mono); font-size: 11px; font-weight: 600; fill: var(--panel); text-anchor: middle; }
+  #dp .bd rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.3; stroke-dasharray: 3 2; }
+  #dp .bd text { font-family: var(--mono); font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--muted); }
+  #dp .bd.z rect { stroke: var(--ctrl); stroke-dasharray: none; stroke-opacity: .5; }
+  #dp .bd.z text { fill: var(--fg); }
+  #dp .bd.on rect { fill: var(--ctrl); stroke: var(--ctrl); stroke-dasharray: none; }
+  #dp .bd.on text { fill: var(--panel); }
+  #dp .st circle { fill: var(--panel); stroke: var(--box); stroke-width: 2; transition: fill .3s; }
+  #dp .st text { font-family: var(--sans); font-size: 12px; font-weight: 600; text-anchor: middle; fill: var(--fg); }
+  #dp .st.on circle { fill: var(--ctrl); stroke: var(--ctrl); stroke-width: 3; }
+  #dp .st.on text { fill: var(--panel); }
+  #dp .arr { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+  #dp .cell { fill: transparent; }
+  #dp .cell.rd { fill: color-mix(in srgb, var(--hi-soft) 55%, transparent); }
+  #dp .cell.wr { fill: var(--hi-soft); stroke: var(--hi); stroke-width: 1.5; }
+  #dp .cell.pend { stroke: var(--hi); stroke-width: 2; stroke-dasharray: 5 3; }
+  #dp .box.reg.wr { stroke: var(--hi); stroke-width: 3; }
+  #dp .box.reg.pend { stroke: var(--hi); stroke-width: 3; stroke-dasharray: 7 4; }
+  #dp .sel { stroke: var(--ctrl); stroke-width: 2.4; fill: none; }
+  #dp .clk polygon { fill: var(--panel); stroke: var(--box); stroke-width: 1.8; }
+  #dp .clk text { font-family: var(--sans); font-size: 10.5px; fill: var(--muted); }
+  #dp .clk.tick polygon { animation: tick .6s ease-out; }
+  @keyframes tick { 0%, 40% { fill: var(--ctrl); stroke: var(--ctrl); } 100% { fill: var(--panel); } }
+  #dp .jn { fill: var(--wire); }
+
+  /* text panels */
+  .info { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 820px) { .info { grid-template-columns: minmax(0, 1fr); } }
+  .explain h3 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; font-family: var(--mono); }
+  .ph { display: inline-block; font-family: var(--sans); font-size: .78rem; font-weight: 600; color: var(--hi); background: var(--hi-soft);
+        border-radius: 4px; padding: 1px 8px; margin-right: 8px; vertical-align: 1px; }
+  .rtl { font-family: var(--mono); font-size: .85rem; line-height: 1.7; background: var(--bg); border-radius: 6px; padding: 8px 12px;
+         margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rtl .hd { font-family: var(--sans); font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--hi); }
+  .explain .note { margin-top: 10px; }
+  table.sig td:first-child, table.sig th:first-child { text-align: left; }
+  table.sig td:last-child, table.sig th:last-child { text-align: left; font-family: var(--sans); }
+  table.sig td.v { font-weight: 600; }
+  table.sig tr.on td.v, table.sig tr.on td:first-child { color: var(--ctrl); }
+  table.sig tr.x td { color: var(--muted); }
+  .codegrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 820px) { .codegrid { grid-template-columns: minmax(0, 1fr); } }
+  table.code td, table.code th, table.ops td { text-align: left; }
+  table.code tr.cur td { background: var(--hi-soft); }
+  table.code td { white-space: nowrap; }
+  @media (max-width: 520px) { table.code { font-size: .74rem; } table.code th, table.code td { padding: 4px 4px; } }
+  .b-op { color: var(--ctrl); } .b-rd { color: var(--hi); } .b-rs { color: var(--box); } .b-rt { color: var(--zero); } .b-im { color: var(--muted); }
+  .fmt { display: grid; grid-template-columns: 4fr 2fr 2fr 2fr 6fr; text-align: center; font-family: var(--mono); font-size: .8rem;
+         border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 0 0 10px; }
+  .fmt div { padding: 4px 2px; border-right: 1px solid var(--line); }
+  .fmt div:last-child { border: 0; }
+  .fmt small { display: block; color: var(--muted); font-size: .68rem; }
+  .inp { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+  .inp label { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-weight: 600; }
+  .inp input { width: 80px; }
+  @media (prefers-reduced-motion: reduce) { #dp .f.anim { animation: none; stroke-dashoffset: 0; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#cpu">← All components</a>
+    <p class="kicker">Processor</p>
+    <h1>A Tiny CPU</h1>
+    <p>Registers, an adder, muxes, an ALU, two memories and a control FSM, wired together to run c = a + b. Each of the four instructions takes two clocks: FETCH, then DECODE + EXECUTE.</p>
+  </header>
+
+  <section class="panel">
+    <div class="bar">
+      <button class="btn" id="bReset">↻ Reset</button>
+      <button class="btn" id="bPrev">← Prev</button>
+      <button class="btn" id="bPlay">⏵ Play</button>
+      <button class="btn primary" id="bNext">Clock edge ⏭</button>
+      <label class="sp">Speed <input id="speed" type="range" min="0.5" max="2.5" step="0.25" value="1"></label>
+      <div class="fn" id="status"></div>
+    </div>
+    <div class="tl" id="tl"></div>
+  </section>
+
+  <section class="panel scroll">
+    <h2>Datapath and control unit</h2>
+    <svg id="dp" class="sch" viewBox="0 0 1260 620" width="1260" height="620" role="img"
+         aria-label="CPU datapath: PC, +1 adder, code memory, IR, register file, sign extend, ALUSrc mux, ALU, data memory and MemToReg mux, with the control unit FSM above."></svg>
+    <div class="legend" style="margin-top:8px">
+      <span><i class="lo"></i>idle wire</span><span><i class="hi"></i>active data path</span><span><i class="ctrl"></i>control signal = 1</span>
+      <span>Teal labels come from the CU · ▷ = clocked · dashed = saved at the next edge</span>
+    </div>
+  </section>
+
+  <div class="info">
+    <section class="panel explain" id="explain"></section>
+    <section class="panel">
+      <h2>Control unit outputs <span id="sigst"></span></h2>
+      <table class="tt sig" id="sigs"><thead><tr><th>Signal</th><th>Value</th><th>What it does</th></tr></thead><tbody></tbody></table>
+      <p class="note">X = don't care: unused this clock.</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Code memory</h2>
+    <div class="codegrid">
+      <div>
+        <div class="scroll"><table class="tt code" id="code"><thead><tr><th>Addr</th><th>Binary</th><th>Assembly</th></tr></thead><tbody></tbody></table></div>
+        <div class="inp">
+          <label>a = <input id="ia" type="number" min="0" max="255" value="7"></label>
+          <label>b = <input id="ib" type="number" min="0" max="255" value="5"></label>
+        </div>
+        <p class="note">a, b, c sit at data addresses 16, 17, 18; R1 = 16. Changing a or b restarts the run.</p>
+      </div>
+      <div>
+        <div class="fmt"><div class="b-op">opcode<small>15–12</small></div><div class="b-rd">rd<small>11–10</small></div><div class="b-rs">rs1<small>9–8</small></div><div class="b-rt">rs2<small>7–6</small></div><div class="b-im">imm<small>5–0</small></div></div>
+        <table class="tt ops"><tbody>
+          <tr><td>0000</td><td>add rd, rs1, rs2</td><td>rd ← rs1 + rs2</td></tr>
+          <tr><td>1000</td><td>lw rd, imm(rs1)</td><td>rd ← Mem[rs1 + imm]</td></tr>
+          <tr><td>1001</td><td>sw rs2, imm(rs1)</td><td>Mem[rs1 + imm] ← rs2</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="notes">
+    <div><h3>Fetch, then execute</h3><p>Every instruction takes two clocks. FETCH loads IR and bumps PC; DECODE + EXECUTE does the work and saves the result at the next edge.</p></div>
+    <div><h3>The control unit drives the muxes</h3><p>The same datapath runs add, lw and sw. Only the control signals change: ALUSrc picks rs2 or imm, MemToReg picks ALU or memory.</p></div>
+    <div><h3>Load, compute, store</h3><p>The ALU only reads registers, so c = a + b needs two loads, one add and one store: 4 instructions × 2 clocks = 8 clocks.</p></div>
+  </section>
+</main>
+
+<script>
+{
+const PROG=[0x8900,0x8D01,0x02C0,0x9102];
+const OPN={0:'ADD',1:'SUB',2:'AND',3:'OR',4:'NOT',8:'LW',9:'SW'};
+const SIG=[['PCWrite','Load PC + 1'],['IRWrite','Load IR'],['RegWrite','Write register rd'],['ALUSrc','ALU B: 0 = rs2, 1 = imm'],['ALUOp','ALU operation'],['MemWrite','Write data memory'],['MemToReg','rd gets: 0 = ALU, 1 = memory']];
+const b=(v,n)=>v.toString(2).padStart(n,'0');
+const dec=w=>{const op=w>>12,rd=(w>>10)&3,rs=(w>>8)&3,rt=(w>>6)&3;let im=w&63;if(im&32)im-=64;return{op,rd,rs,rt,im}};
+const asm=w=>{const d=dec(w);if(d.op===8)return `lw R${d.rd}, ${d.im}(R${d.rs})`;if(d.op===9)return `sw R${d.rt}, ${d.im}(R${d.rs})`;
+  return d.op===4?`not R${d.rd}, R${d.rs}`:`${OPN[d.op].toLowerCase()} R${d.rd}, R${d.rs}, R${d.rt}`};
+const bitsHTML=w=>{const s=b(w,16),p=(c,t)=>`<span class="${c}">${t}</span>`;return [p('b-op',s.slice(0,4)),p('b-rd',s.slice(4,6)),p('b-rs',s.slice(6,8)),p('b-rt',s.slice(8,10)),p('b-im',s.slice(10))].join(' ')};
+const alu=(o,x,y)=>[x+y,x-y,x&y,x|y,~x][o]&255;
+
+/* wires: id -> [path, value-tag position] */
+const W={pc_imem:['M100,390H170',[152,378]],pc_add:['M135,390V290'],add_pc:['M135,240V215H20V390H40',[78,205]],
+imem_ir:['M300,390H330',[315,305]],ir_cu:['M355,320V90H400',[355,240]],
+ir_rs:['M380,340H500',[440,329]],ir_rt:['M380,375H500',[440,364]],ir_rd:['M380,420H500',[440,409]],ir_imm:['M380,455H425V555H585',[490,544]],
+rd1_alu:['M720,350H820',[770,339]],rd2_mux:['M720,430H760',[742,419]],rd2_dmem:['M735,430V580H935V460H950',[840,569]],
+ext_mux:['M655,555H750V470H760',[700,544]],mux_alub:['M780,450H820',[800,439]],alu_addr:['M900,400H950',[935,389]],
+alu_wb:['M920,400V515H1175V420H1190',[1050,504]],dmem_rd:['M1150,380H1190',[1170,369]],wb:['M1210,400H1240V595H480V470H500',[480,535]]};
+/* control-signal badges in the datapath (wires not drawn) and in the CU */
+const BD={PCWrite:[70,342],IRWrite:[355,482],RegWrite:[610,274],ALUSrc:[770,398],ALUOp:[862,480],MemWrite:[1050,314],MemToReg:[1200,346]};
+const CUB={PCWrite:[1040,62],IRWrite:[1160,62],RegWrite:[1040,92],ALUSrc:[1160,92],ALUOp:[1040,122],MemWrite:[1160,122],MemToReg:[1040,152]};
+const badge=(id,x,y)=>`<g class="bd" id="${id}" data-x="${x}"><rect y="${y-10}" height="20" rx="10"/><text x="${x}" y="${y+4}"></text></g>`;
+
+/* static SVG */
+let g='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--muted)"/></marker></defs>';
+for(const k in W)g+=`<path class="w" d="${W[k][0]}"/>`;
+g+=`<rect class="cu" x="400" y="12" width="840" height="190" rx="10"/><text class="ttl" x="414" y="34">Control Unit (FSM)</text>
+<text class="lb" x="408" y="84">opcode</text><text class="lb" x="408" y="100">from IR</text>
+<path class="arr" d="M574,80H694" marker-end="url(#ah)"/>
+<path class="arr" d="M740,124Q740,152 640,152Q540,152 540,118" marker-end="url(#ah)"/>
+<g class="st" id="sF"><circle cx="540" cy="80" r="34"/><text x="540" y="84">FETCH</text></g>
+<g class="st" id="sE"><circle cx="740" cy="80" r="44"/><text x="740" y="76">DECODE +</text><text x="740" y="92">EXECUTE</text></g>
+<text class="lb" x="640" y="170" text-anchor="middle">2 clocks per instruction</text>
+<text class="ttl" id="cuDec" x="414" y="190"></text>
+<line x1="970" y1="26" x2="970" y2="190" style="stroke:var(--line)"/>
+<text class="ttl" x="985" y="38" style="fill:var(--ctrl)">Control signals →</text>
+${Object.entries(CUB).map(([k,[x,y]])=>badge('c-'+k,x,y)).join('')}
+<rect class="box reg" id="pcBox" x="40" y="360" width="60" height="60" rx="6"/><text class="ttl" x="70" y="384" text-anchor="middle">PC</text><text class="mn" id="pcV" x="70" y="401" text-anchor="middle"></text>
+<rect class="box" x="110" y="240" width="50" height="50" rx="6"/><text class="ttl" x="135" y="270" text-anchor="middle">+1</text>
+<rect class="box" x="170" y="320" width="130" height="140" rx="6"/><text class="ttl" x="235" y="340" text-anchor="middle">Code Memory</text>
+${PROG.map((w,i)=>`<rect class="cell" id="im${i}" x="174" y="${350+i*24}" width="122" height="22" rx="4"/><text class="mn" x="179" y="${365+i*24}" style="font-size:11px">${i} ${asm(w)}</text>`).join('')}
+<rect class="box reg" id="irBox" x="330" y="320" width="50" height="140" rx="6"/><text class="ttl" x="355" y="395" text-anchor="middle">IR</text>
+${[['rs1',344],['rs2',379],['rd',424],['imm',459]].map(([t,y])=>`<text class="lb" x="377" y="${y-6}" text-anchor="end">${t}</text>`).join('')}
+<rect class="box" x="500" y="290" width="220" height="220" rx="6"/><text class="ttl" x="610" y="308" text-anchor="middle">Register File</text>
+${[['read 1',344],['read 2',379],['write reg',424],['write data',474]].map(([t,y])=>`<text class="lb" x="504" y="${y}">${t}</text>`).join('')}
+${[['out 1',354],['out 2',434]].map(([t,y])=>`<text class="lb" x="716" y="${y}" text-anchor="end">${t}</text>`).join('')}
+${[0,1,2,3].map(i=>`<rect class="cell" id="rb${i}" x="556" y="${322+i*40}" width="128" height="28" rx="5"/><text class="mn" id="rt${i}" x="562" y="${341+i*40}" xml:space="preserve"></text>`).join('')}
+<ellipse class="box" cx="620" cy="555" rx="35" ry="20"/><text class="lb" x="620" y="552" text-anchor="middle">sign</text><text class="lb" x="620" y="565" text-anchor="middle">extend</text>
+<path class="box" d="M760,408L780,422L780,478L760,492Z"/><text class="lb" x="764" y="434">0</text><text class="lb" x="764" y="474">1</text><path class="sel" id="selAS"/>
+<path class="box" d="M820,320L900,360L900,440L820,480L820,415L835,400L820,385Z"/><text class="ttl" x="865" y="396" text-anchor="middle">ALU</text><text class="mn" id="aluOp" x="865" y="414" text-anchor="middle" style="font-weight:600"></text>
+<rect class="box" x="950" y="330" width="200" height="160" rx="6"/><text class="ttl" x="1050" y="350" text-anchor="middle">Data Memory</text>
+<text class="lb" x="954" y="396">addr</text><text class="lb" x="954" y="456">write</text><text class="lb" x="1146" y="376" text-anchor="end">read</text>
+<text class="lb" x="990" y="368" xml:space="preserve">addr     binary     dec</text>
+${[0,1,2,3].map(i=>`<rect class="cell" id="db${i}" x="984" y="${374+i*26}" width="134" height="22" rx="4"/><text class="mn" id="dt${i}" x="990" y="${389+i*26}" xml:space="preserve"></text>`).join('')}
+<path class="box" d="M1190,358L1210,372L1210,428L1190,442Z"/><text class="lb" x="1194" y="384">1</text><text class="lb" x="1194" y="424">0</text><path class="sel" id="selMR"/>
+<circle class="jn" cx="135" cy="390" r="3"/><circle class="jn" cx="735" cy="430" r="3"/><circle class="jn" cx="920" cy="400" r="3"/>
+${[[70,420,1],[346,460,-1],[610,510,1],[1050,490,1],[900,202,1]].map(([x,y,d])=>`<g class="clk"><polygon points="${x-10},${y} ${x+10},${y} ${x},${y-14}"/><text x="${x+d*13}" y="${y-3}" text-anchor="${d>0?'start':'end'}">clk</text></g>`).join('')}
+${Object.entries(BD).map(([k,[x,y]])=>badge('b-'+k,x,y)).join('')}`;
+for(const k in W)g+=`<path class="f" id="f-${k}" d="${W[k][0]}" pathLength="1"/>`;
+for(const k in W)if(W[k][1])g+=`<g class="tag" id="t-${k}"><rect height="17" rx="8.5"/><text></text></g>`;
+const svg=document.getElementById('dp');svg.innerHTML=g;
+const $=id=>document.getElementById(id);
+
+/* simulator: one clock cycle k from state s */
+const X='X',T=r=>`R${r} (${b(r,2)})`;
+function cycle(s,k){
+  const n={pc:s.pc,ir:s.ir,regs:s.regs.slice(),mem:s.mem.slice()},ph='FE'[k%2],R=s.regs;
+  const sig={PCWrite:0,IRWrite:0,RegWrite:0,ALUSrc:X,ALUOp:X,MemWrite:0,MemToReg:X};
+  let wires=[],now=[],edge=[],note='',wr={},rd=[];
+  if(ph==='F'){const w=PROG[s.pc];Object.assign(sig,{PCWrite:1,IRWrite:1});n.ir=w;n.pc=s.pc+1;wr={pc:1,ir:1};
+    wires=[['pc_imem',0,'PC = '+s.pc],['pc_add',0],['add_pc',1,String(s.pc+1)],['imem_ir',1,b(w,16).replace(/(....)/g,'$1 ').trim()]];
+    now=[`CodeMem[${s.pc}] = ${b(w,16)} → IR input`,`PC + 1 = ${s.pc+1} → PC input`];
+    edge=[`IR ← ${b(w,16)}  (IRWrite = 1)`,`PC ← ${s.pc+1}  (PCWrite = 1)`];
+    note='PC selects an instruction in code memory. At the clock edge IR loads it and PC moves on.';}
+  else{const d=dec(s.ir),nm=OPN[d.op];
+    if(d.op===8){const a=(R[d.rs]+d.im)&255,v=s.mem[a];n.regs[d.rd]=v;wr={reg:d.rd};rd=[d.rs];
+      Object.assign(sig,{RegWrite:1,ALUSrc:1,ALUOp:'ADD',MemToReg:1});
+      wires=[['ir_rs',0,T(d.rs)],['ir_imm',0],['ir_rd',0,T(d.rd)],['rd1_alu',1,String(R[d.rs])],['ext_mux',1,String(d.im)],['mux_alub',2,String(d.im)],['alu_addr',3,String(a)],['dmem_rd',4,String(v)],['wb',5,String(v)]];
+      now=[`address = R${d.rs} + ${d.im} = ${R[d.rs]} + ${d.im} = ${a}`,`Mem[${a}] = ${v} → register write data`];
+      edge=[`R${d.rd} ← ${v}  (RegWrite = 1)`];
+      note=`The ALU adds R${d.rs} + imm to form the address. The value read from data memory goes back to R${d.rd}.`;}
+    else if(d.op===9){const a=(R[d.rs]+d.im)&255;n.mem[a]=R[d.rt];wr={mem:a};rd=[d.rs,d.rt];
+      Object.assign(sig,{ALUSrc:1,ALUOp:'ADD',MemWrite:1});
+      wires=[['ir_rs',0,T(d.rs)],['ir_rt',0,T(d.rt)],['ir_imm',0],['rd1_alu',1,String(R[d.rs])],['ext_mux',1,String(d.im)],['rd2_dmem',1,String(R[d.rt])],['mux_alub',2,String(d.im)],['alu_addr',3,String(a)]];
+      now=[`address = R${d.rs} + ${d.im} = ${R[d.rs]} + ${d.im} = ${a}`,`R${d.rt} = ${R[d.rt]} → memory write input`];
+      edge=[`Mem[${a}] ← ${R[d.rt]}  (MemWrite = 1)`];
+      note=`Same address as lw, but R${d.rt} goes to data memory and is stored at the edge. No register changes.`;}
+    else{const y=alu(d.op,R[d.rs],R[d.rt]);n.regs[d.rd]=y;wr={reg:d.rd};rd=[d.rs,d.rt];
+      Object.assign(sig,{RegWrite:1,ALUSrc:0,ALUOp:nm,MemToReg:0});
+      wires=[['ir_rs',0,T(d.rs)],['ir_rt',0,T(d.rt)],['ir_rd',0,T(d.rd)],['rd1_alu',1,String(R[d.rs])],['rd2_mux',1,String(R[d.rt])],['mux_alub',2,String(R[d.rt])],['alu_wb',3,String(y)],['wb',4,String(y)]];
+      now=[`ALU: R${d.rs} + R${d.rt} = ${R[d.rs]} + ${R[d.rt]} = ${y} → register write data`];
+      edge=[`R${d.rd} ← ${y}  (RegWrite = 1)`];
+      note=`Both registers feed the ALU (ALUSrc = 0), and the sum skips data memory (MemToReg = 0) on its way to R${d.rd}.`;}
+    wires=[['ir_cu',0,'opcode '+b(d.op,4)],...wires.map(([id,o,t])=>[id,o+1,t])];
+    now.unshift(`decode: opcode ${b(d.op,4)} → ${nm}`);}
+  return{ph,sig,wires,now,edge,note,wr,rd,next:n,inst:Math.floor(k/2)};
+}
+let snaps,infos,v=0,timer=null,playing=false;
+function build(){const a=(+$('ia').value||0)&255,bb=(+$('ib').value||0)&255,mem=Array(256).fill(0);mem[16]=a;mem[17]=bb;
+  const regs=[0,16,0,0];snaps=[{pc:0,ir:0,regs,mem}];infos=[];
+  for(let k=0;k<8;k++){const c=cycle(snaps[k],k);infos.push(c);snaps.push(c.next)}}
+
+/* rendering */
+function setTag(id,txt){const t=$('t-'+id);if(!t)return;const[x,y]=W[id][1],w=txt.length*6.7+12,r=t.querySelector('rect'),tx=t.querySelector('text');
+  r.setAttribute('x',x-w/2);r.setAttribute('y',y-9);r.setAttribute('width',w);tx.setAttribute('x',x);tx.setAttribute('y',y+4);tx.textContent=txt}
+function setBadge(id,k,val){const e=$(id),txt=`${k} = ${val}`,w=txt.length*6.7+14,x=+e.dataset.x;e.querySelector('text').textContent=txt;
+  const r=e.querySelector('rect');r.setAttribute('x',x-w/2);r.setAttribute('width',w);
+  e.classList.toggle('on',val!==X&&val!==0);e.classList.toggle('z',val===0)}
+/* just = written at the last edge, pend = will be written at the next edge (dashed), rd = being read */
+function drawState(s,just,pend,rd){
+  const c=(base,j,p,r)=>base+(j?' wr':'')+(p?' pend':'')+(!j&&r?' rd':'');
+  $('pcV').textContent=s.pc;
+  for(let i=0;i<4;i++){$('rt'+i).textContent=`R${i} ${b(s.regs[i],8)} ${String(s.regs[i]).padStart(3)}`;
+    $('rb'+i).setAttribute('class',c('cell',just.reg===i,pend.reg===i,rd.includes(i)))}
+  ['a','b','c',''].forEach((nm,i)=>{const ad=16+i;$('dt'+i).textContent=`${ad} ${nm||' '} ${b(s.mem[ad],8)} ${String(s.mem[ad]).padStart(3)}`;
+    $('db'+i).setAttribute('class',c('cell',just.mem===ad,pend.mem===ad,false))});
+  $('pcBox').setAttribute('class',c('box reg',just.pc,pend.pc,false));$('irBox').setAttribute('class',c('box reg',just.ir,pend.ir,false));
+}
+function clearWires(){for(const id in W){$('f-'+id).classList.remove('anim','on');const t=$('t-'+id);if(t){t.style.transition='none';t.classList.remove('on')}}}
+const PN={F:'Fetch',E:'Decode + Execute'};
+function paint(anim){
+  clearTimeout(timer);const info=v<8?infos[v]:null,s=snaps[v],prev=v>0?infos[v-1]:null;
+  const ph=info?info.ph:'E';
+  ['F','E'].forEach(p=>$('s'+p).classList.toggle('on',info?info.ph===p:false));
+  const sp=+$('speed').value,step=.55/sp,dur=.5/sp,act={};
+  if(info)info.wires.forEach(([id,o,t])=>act[id]=[o,t]);
+  let maxO=0;
+  for(const id in W){const f=$('f-'+id),a=act[id];f.classList.remove('anim','on');void f.getBoundingClientRect();
+    if(a){maxO=Math.max(maxO,a[0]);f.classList.add('on');if(anim){f.style.setProperty('--d',dur+'s');f.style.setProperty('--dl',(a[0]*step)+'s');f.classList.add('anim')}}
+    const t=$('t-'+id);if(t){t.classList.remove('on');if(a&&a[1]){setTag(id,a[1]);t.style.transitionDelay=anim?((a[0]*step+dur*.8)+'s'):'0s';t.style.transition=anim?'':'none';requestAnimationFrame(()=>t.classList.add('on'))}}}
+  const sig=info?info.sig:{};
+  for(const k in BD){const val=k in sig?sig[k]:X;setBadge('b-'+k,k,val);setBadge('c-'+k,k,val)}
+  const sel=(id,s0,pts)=>$(id).setAttribute('d',s0===X||s0===undefined?'':pts[s0]);
+  sel('selAS',sig.ALUSrc,['M760,430L780,450','M760,470L780,450']);sel('selMR',sig.MemToReg,['M1190,420L1210,400','M1190,380L1210,400']);
+  $('aluOp').textContent=sig.ALUOp&&sig.ALUOp!==X?sig.ALUOp:'';
+  const d=info&&info.ph==='E'?dec(s.ir):null;
+  $('cuDec').textContent=d?`Decoded: ${OPN[d.op]} (opcode ${b(d.op,4)})`:info?'Fetching: IR not loaded yet':'Program finished';
+  const cur=info?info.inst:-1;
+  PROG.forEach((_,i)=>$('im'+i).setAttribute('class','cell'+(info&&info.ph==='F'&&i===s.pc?' rd':'')));
+  drawState(s,prev?prev.wr:{},info?info.wr:{},info?info.rd:[]);
+  if(playing)timer=setTimeout(next,((anim?(maxO+1)*step+dur:0)*1000)+1600/sp);
+  $('status').textContent=info?`Clock ${v+1}/8 · ${PN[ph].toUpperCase()} · ${asm(PROG[cur])}`:`Done · c = ${s.mem[18]} at address 18`;
+  $('explain').innerHTML=info
+   ?`<h2>This clock</h2><h3><span class="ph">${PN[ph]}</span>${asm(PROG[cur])}</h3><div class="rtl"><span class="hd">Now</span>\n${info.now.join('\n')}\n<span class="hd">At the next clock edge</span>\n${info.edge.join('\n')}</div><p class="note">${info.note}</p>`
+   :`<h2>This clock</h2><h3><span class="ph">Done</span>c = a + b = ${s.mem[18]}</h3><div class="rtl">lw  R2, 0(R1)    # R2 ← a\nlw  R3, 1(R1)    # R3 ← b\nadd R0, R2, R3   # R0 ← a + b\nsw  R0, 2(R1)    # c  ← R0</div><p class="note">The ALU only works on registers, so the program loads, adds, and stores: 4 instructions × 2 clocks = 8 clocks.</p>`;
+  $('sigst').textContent=info?'· '+PN[ph]:'';
+  $('sigs').tBodies[0].innerHTML=SIG.map(([k,m])=>{const val=k in sig?sig[k]:X;return `<tr class="${val!==X&&val!==0?'on':val===X?'x':''}"><td>${k}</td><td class="v">${val}</td><td>${m}</td></tr>`}).join('');
+  $('code').tBodies[0].innerHTML=PROG.map((w,i)=>`<tr class="${cur===i?'cur':''}"><td>${i}</td><td>${bitsHTML(w)}</td><td>${asm(w)}</td></tr>`).join('');
+  document.querySelectorAll('#tl button').forEach(bt=>{const k=+bt.dataset.k;bt.classList.toggle('cur',k===v);bt.classList.toggle('done',k<v)});
+  $('bPlay').textContent=playing?'⏸ Pause':'⏵ Play';$('bNext').disabled=v>=8;
+}
+/* the clock edge: latch what was waiting, flash the clock inputs, then the next state begins */
+function next(){clearTimeout(timer);if(v>=8){playing=false;paint(false);return}
+  const sp=+$('speed').value;clearWires();
+  drawState(snaps[v+1],infos[v].wr,{},[]);
+  document.querySelectorAll('#dp .clk').forEach(c=>{c.classList.remove('tick');void c.getBoundingClientRect();c.classList.add('tick')});
+  v++;timer=setTimeout(()=>paint(true),650/sp)}
+function go(k){playing=false;v=k;paint(false)}
+$('tl').innerHTML=PROG.map((w,i)=>`<div class="g"><div>${asm(w)}</div><div class="c">${[['F','Fetch'],['E','<span class="long">Decode + </span>Exec']].map(([p,t],j)=>`<button data-k="${i*2+j}" aria-label="Clock ${i*2+j+1}: ${PN[p]}">${t}</button>`).join('')}</div></div>`).join('');
+$('tl').addEventListener('click',e=>{const bt=e.target.closest('button');if(bt)go(+bt.dataset.k)});
+$('bNext').onclick=()=>{playing=false;next()};$('bPrev').onclick=()=>go(Math.max(0,v-1));$('bReset').onclick=()=>go(0);
+$('bPlay').onclick=()=>{playing=!playing;if(playing){if(v>=8){v=0;paint(true)}else next()}else paint(false)};
+['ia','ib'].forEach(id=>$(id).addEventListener('change',()=>{build();go(0)}));
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight'){e.preventDefault();playing=false;next()}else if(e.key==='ArrowLeft'){e.preventDefault();go(Math.max(0,v-1))}else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();$('bPlay').click()}});
+build();paint(true);
+}
+</script>
+</body>
+</html>

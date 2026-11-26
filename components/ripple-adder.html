@@ -13,7 +13,7 @@
     <a class="backlink" href="../index.html#ripple-adder">← All components</a>
     <p class="kicker">Combinational</p>
     <h1>4-bit Ripple-Carry Adder</h1>
-    <p>Four full adders in a row add two 4-bit numbers, one column each, just like adding by hand. The carry out of each column is the carry in of the next one to its left. A column cannot finish until its carry has arrived, so the carry ripples from FA0 to FA3 and the sum is wrong for a moment. Change an input and watch it settle.</p>
+    <p>Four full adders in a row add two 4-bit numbers. Each carry feeds the next column, so the carry ripples from FA0 to FA3 before the sum is right.</p>
   </header>
 
   <section class="panel blockview">
@@ -24,10 +24,10 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>It adds two 4-bit numbers the way you do on paper: right to left, one column at a time, writing each carry above the next column. The fifth bit of the answer is the carry out C4.</p>
+      <p>It adds like you do on paper, right to left. The carry out C4 is the fifth bit of the answer.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>Click a digit of A, B or C0 in the long-hand sum, or any input below; both views share the same signals. Carries hop one column per stage delay.</p>
+      <p>Click a digit of A, B or C0 to flip it.</p>
     </div>
   </section>
 
@@ -77,13 +77,13 @@
   <section class="panel scroll">
     <h2>Carry propagation after the last change</h2>
     <svg id="tim" class="timing" role="img" aria-label="Timing strip: A, B and C0 change at time 0; C1 to C4 and the sum S settle one stage delay apart."></svg>
-    <p class="note">τ is one stage delay (the slider). Every stage reacts to its own A and B bits within the first τ, but each carry needs one more τ per stage, so S can show wrong values until the last carry has arrived.</p>
+    <p class="note">τ is one stage delay (the slider). S can be wrong until the last carry arrives.</p>
   </section>
 
   <section class="notes">
-    <div><h3>Delay grows with n</h3><p>In a full adder the carry passes through two gate levels (AND, then OR). In the worst case it must cross every stage, so an n-bit ripple adder needs about 2n gate delays. 64 bits means about 128 gate delays, far too slow for a fast CPU.</p></div>
-    <div><h3>Why carry-lookahead exists</h3><p>Each stage either generates a carry (<code>G = AB</code>) or propagates one (<code>P = A⊕B</code>). A lookahead unit computes <code>C2 = G1 + P1G0 + P1P0C0</code> and so on straight from G, P and C0 in two levels, so no carry has to wait for its neighbour.</p></div>
-    <div><h3>Signed overflow</h3><p>For two's-complement numbers, C4 is not an error flag. Overflow happens when the carry into the sign bit differs from the carry out of it: <code>V = C4 ⊕ C3</code>. Example: 0111 + 0001 = 1000, so 7 + 1 gives −8 and V = 1.</p></div>
+    <div><h3>Delay grows with n</h3><p>The carry crosses two gate levels per stage, so n bits take about 2n gate delays. At 64 bits that is too slow for a fast CPU.</p></div>
+    <div><h3>Why carry-lookahead exists</h3><p>Each stage generates (<code>G = AB</code>) or propagates (<code>P = A⊕B</code>) a carry. A lookahead unit computes every carry from G, P and C0 at once.</p></div>
+    <div><h3>Signed overflow</h3><p>In two's complement, overflow is <code>V = C4 ⊕ C3</code>, not C4. Example: 7 + 1 = 1000 = −8, so V = 1.</p></div>
   </section>
 </main>
 
@@ -359,13 +359,13 @@
     if (settling) {
       var busy = [];
       for (i = 0; i < 4; i++) if (hot[i]) busy.push('FA' + i);
-      st.textContent = 'Settling… t = ' + ticks + 'τ, computing: ' + busy.join(', ') + '. The sum shown may still be wrong (correct: ' + (A + B + C0) + ').';
+      st.textContent = 'Settling, t = ' + ticks + 'τ: ' + busy.join(', ') + ' busy. Correct sum: ' + (A + B + C0) + '.';
     } else {
-      st.textContent = 'Stable' + (ticks ? ', settled after ' + ticks + ' stage delay' + (ticks > 1 ? 's' : '') : '') + '. A + B + C0 = ' + (A + B + C0) + '.';
+      st.textContent = 'Stable' + (ticks ? ' after ' + ticks + 'τ' : '') + '. Sum = ' + (A + B + C0) + '.';
     }
     var V = c[4] ^ c[3];
     document.getElementById('signed').textContent =
-      'As signed numbers: ' + signed4(A) + ' + ' + signed4(B) + ' + ' + C0 + ' → S = ' + signed4(S) + ', V = C4 ⊕ C3 = ' + V + (V ? ' (overflow)' : '');
+      'Signed: ' + signed4(A) + ' + ' + signed4(B) + ' + ' + C0 + ' → S = ' + signed4(S) + ', V = C4 ⊕ C3 = ' + V + (V ? ' (overflow)' : '');
     drawTiming();
     renderBlock();
   }

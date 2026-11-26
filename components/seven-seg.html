@@ -72,12 +72,6 @@ label.chk input { accent-color: var(--hi); }
 #blk .dl { font-size: 8px; letter-spacing: .1em; }
 #blk .reg .lbl.val { font-size: 16px; }
 
-/* live wires: a lit wire shows its signal flowing */
-#sch .wire.hi { stroke-dasharray: 7 5; animation: flow .7s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -12; } }
-.paused #sch .wire.hi { animation-play-state: paused; }
-.fast #sch .wire.hi { animation: none; stroke-dasharray: none; }
-@media (prefers-reduced-motion: reduce) { #sch .wire.hi { animation: none; stroke-dasharray: none; } }
 
 /* zoomable blocks */
 #sch .zm { cursor: zoom-in; }
@@ -125,9 +119,9 @@ label.chk input { accent-color: var(--hi); }
 <main class="page">
   <header class="page-head">
     <a class="backlink" href="../index.html#seven-seg">← All components</a>
-    <p class="kicker">Systems</p>
-    <h1>Multiplexed 7-Segment Display</h1>
-    <p>Three BCD registers share one decoder. A counter picks one register at a time and lights the matching digit, fast enough that all three look steady.</p>
+    <p class="kicker">Datapath</p>
+    <h1>Multiplexed 7&#8209;Segment Display</h1>
+    <p>Three BCD registers share one decoder. A counter lights one digit at a time, fast enough that all three look steady.</p>
   </header>
 
   <section class="panel blockview">
@@ -138,10 +132,10 @@ label.chk input { accent-color: var(--hi); }
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>The driver must show three different digits, yet only 10 wires leave the box: 7 segment lines shared by every display, plus 3 enables. On each clock tick it puts one digit on the segment bus and enables only that digit's display, taking turns fast enough that all three look lit.</p>
+      <p>Each clock tick puts one digit on the shared segment bus and enables only that digit's display.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay" type="button">Animate ⏵</button></div>
-      <p>Click a register value here or in the block diagram below to change it. Both views share the same registers and clock.</p>
+      <p>Click a register value to change it.</p>
     </div>
   </section>
 
@@ -186,8 +180,8 @@ label.chk input { accent-color: var(--hi); }
       <span><i class="lo"></i>logic 0</span>
       <span><i class="hi"></i>Data path: BCD digit and segment lines</span>
       <span><i class="ctrl"></i>Control path: count and digit enables</span>
-      <span>Click a register to add 1. Shift-click subtracts 1.</span>
-      <span>Click the MUX or either decoder to zoom in to its gates, then click a gate to see its transistors.</span>
+      <span>Click a register to add 1 (shift-click: −1)</span>
+      <span>Click the MUX or a decoder to see its gates</span>
     </div>
   </section>
 
@@ -195,19 +189,19 @@ label.chk input { accent-color: var(--hi); }
     <section class="panel">
       <h2>Timing</h2>
       <div class="scroll"><svg id="tim" role="img" aria-label="Timing diagram of the clock, counter bits, digit enables and selected register over the last twelve clock edges."></svg></div>
-      <p class="note">Each column is one clock period. The counter changes on the rising edge (dot), then the mux and decoders follow. The bottom row shows which register the mux passes.</p>
+      <p class="note">One column per clock period; the bottom row is the register the mux passes.</p>
     </section>
     <section class="panel">
       <h2>BCD to 7-segment truth table</h2>
       <div class="scroll"><table class="tt" id="tt" aria-label="BCD to seven segment truth table"></table></div>
-      <p class="note">Inputs 1010 to 1111 are not valid BCD. This decoder turns every segment off for them.</p>
+      <p class="note">Invalid codes 1010 to 1111 turn every segment off.</p>
     </section>
   </div>
 
   <section class="notes">
-    <div><h3>One decoder for three digits</h3><p>The mux sends one BCD digit at a time, so a single decoder drives a segment bus shared by all three displays. That is 7 segment wires plus 3 enables, instead of 21 segment wires.</p></div>
-    <div><h3>One count controls both ends</h3><p>The same 2-bit count steers the mux and, through the 2-to-3 decoder, enables the matching display. Data and enable stay in step. Count 11 is never used: the counter returns to 00 after 10.</p></div>
-    <div><h3>Refresh rate</h3><p>Each digit is lit one third of the time, so with a clock of f each digit refreshes f/3 times a second. Drag the clock up and watch the three digits blend into one steady number.</p></div>
+    <div><h3>One decoder for three digits</h3><p>The mux sends one digit at a time, so one decoder serves all three displays: 10 wires instead of 21.</p></div>
+    <div><h3>One count controls both ends</h3><p>The same 2-bit count steers the mux and enables the matching display, so data and enable stay in step. The counter goes 00, 01, 10 and back.</p></div>
+    <div><h3>Refresh rate</h3><p>Each digit is lit a third of the time and refreshes f/3 times a second. Drag the clock up to watch the digits blend.</p></div>
   </section>
 </main>
 
@@ -463,9 +457,9 @@ function showBlock(c) {
   }
   $('bfn').textContent = 'now showing: ' + NAMES[c] + ' = ' + S.regs[c];
 }
-function clearBeads() { var t = blk.querySelectorAll('.token'); for (var i = 0; i < t.length; i++) t[i].parentNode.removeChild(t[i]); }
-/* one clock tick: a clock bead enters, then the digit rides the segment bus while a teal
-   enable bead goes to the same display. Skipped at high clock rates (flow dashes only). */
+function clearBeads() { var t = blk.querySelectorAll('.sweep'); for (var i = 0; i < t.length; i++) t[i].parentNode.removeChild(t[i]); }
+/* one clock tick: the clock propagates in, then the digit fills the segment bus while the teal
+   enable fills the same display's line. Skipped at high clock rates. */
 function animateTick(period) {
   var c = S.count, my = ++bGen;
   clearBeads();
@@ -598,7 +592,7 @@ function signals() {
 var ZOOM = {
   mux: {
     title: 'MUX — 3:1 × 4 bits, gate level',
-    sub: 'Each output bit Y[b] is an AND–OR network: Y[b] = I2[b]·S2 + I1[b]·S1 + I0[b]·S0. The three one-hot select lines S2 S1 S0 are decoded from the count Q1 Q0 by the small circuit at the bottom. 12 AND + 4 OR gates, plus 2 NOT + 3 AND for the select decode.',
+    sub: 'Each output bit is an AND–OR: Y[b] = I2[b]·S2 + I1[b]·S1 + I0[b]·S0. The one-hot selects come from Q1 Q0 (bottom).',
     aria: 'Gate-level multiplexer: four identical bit slices of three AND gates feeding one OR gate, with select lines decoded from Q1 and Q0.',
     build: function () {
       setVB(620, 600);
@@ -647,7 +641,7 @@ var ZOOM = {
   },
   dec: {
     title: '2→3 Decoder — digit select, gate level',
-    sub: 'Two inverters make Q̄1 and Q̄0; three 2-input AND gates each detect one count: EN0 = Q̄1·Q̄0, EN1 = Q̄1·Q0, EN2 = Q1·Q̄0. Count 11 would match none, so no digit lights; the mod-3 counter never produces it.',
+    sub: 'Each AND gate detects one count: EN0 = Q̄1·Q̄0, EN1 = Q̄1·Q0, EN2 = Q1·Q̄0. Count 11 never occurs.',
     aria: 'Gate-level 2-to-3 decoder: two NOT gates and three AND gates producing EN0, EN1 and EN2.',
     build: function () {
       setVB(520, 260);
@@ -675,7 +669,7 @@ var ZOOM = {
   },
   bcd: {
     title: 'BCD → 7-segment decoder, gate level',
-    sub: 'Two-level AND–OR logic straight from the truth table. Four inverters give each input and its complement. Ten 4-input AND gates each detect one digit (its minterm). Seven OR gates, drawn as columns, combine the minterms where that segment is 1 — a dot is one OR input. Invalid codes 1010–1111 match no AND gate, so every segment stays off.',
+    sub: 'Straight from the truth table: ten AND gates each detect one digit, and seven OR columns combine them per segment (a dot is one OR input).',
     aria: 'Gate-level BCD to seven-segment decoder: four NOT gates, ten four-input AND gates detecting digits 0 to 9, and seven OR gates for segments a to g.',
     build: function () {
       setVB(700, 560);
@@ -761,9 +755,9 @@ function openXistor(d) {
   var T = type === 'not' ? 'NOT gate' : (type === 'and' ? 'AND' : 'OR') + ' gate, ' + n + ' input' + (n > 1 ? 's' : '');
   $('ztitle').textContent = T + ' → ' + sname(d.out) + ' — CMOS transistor level';
   var sub;
-  if (type === 'not') sub = 'An inverter is one PMOS and one NMOS sharing a gate. A PMOS conducts when its gate is 0 and connects the output to VDD (logic 1); an NMOS conducts when its gate is 1 and connects the output to GND (logic 0). Exactly one of them is on at a time. 2 transistors.';
-  else if (type === 'and') sub = 'CMOS has no native AND: this is a ' + n + '-input NAND followed by an inverter. In the NAND, ' + n + ' PMOS transistors in parallel pull node X up to VDD whenever any input is 0; ' + n + ' NMOS transistors in series pull X down to GND only when every input is 1. The inverter turns X into the AND output. Highlighted channels are conducting. ' + (2 * n + 2) + ' transistors.';
-  else sub = 'CMOS has no native OR: this is a ' + n + '-input NOR followed by an inverter. In the NOR, ' + n + ' PMOS transistors in series pull node X up to VDD only when every input is 0; ' + n + ' NMOS transistors in parallel pull X down to GND whenever any input is 1. The inverter turns X into the OR output. Highlighted channels are conducting. ' + (2 * n + 2) + ' transistors.';
+  if (type === 'not') sub = 'One PMOS pulls the output to VDD when the input is 0; one NMOS pulls it to GND when the input is 1. 2 transistors.';
+  else if (type === 'and') sub = 'A NAND plus an inverter: parallel PMOS pull X up if any input is 0; series NMOS pull it down only when all are 1. Lit channels conduct. ' + (2 * n + 2) + ' transistors.';
+  else sub = 'A NOR plus an inverter: series PMOS pull X up only when all inputs are 0; parallel NMOS pull it down if any is 1. Lit channels conduct. ' + (2 * n + 2) + ' transistors.';
   $('zsub').textContent = sub;
   $('zback').hidden = false;
   zsvg.setAttribute('aria-label', T + ' drawn as CMOS transistors with live input values.');
@@ -928,9 +922,9 @@ function renderSpeed() {
   var f = freq(), per = f / 3, msg;
   $('hz').textContent = fmtHz(f) + ' Hz';
   document.documentElement.classList.toggle('fast', f > 6);
-  if (per < 25) msg = 'Clock ' + fmtHz(f) + ' Hz: each digit refreshes ' + fmtHz(per) + ' times a second and is lit for one third of each cycle. At this rate you see the digits flash in turn.';
-  else if (per < 50) msg = 'Clock ' + fmtHz(f) + ' Hz: each digit refreshes ' + fmtHz(per) + ' times a second. Most people still see a shimmer below about 50 refreshes per second.';
-  else msg = 'Clock ' + fmtHz(f) + ' Hz: each digit refreshes ' + fmtHz(per) + ' times a second. The eye blends the three digits into one steady number.';
+  if (per < 25) msg = 'Each digit refreshes ' + fmtHz(per) + ' times a second: you see them flash in turn.';
+  else if (per < 50) msg = 'Each digit refreshes ' + fmtHz(per) + ' times a second: most eyes still see a shimmer.';
+  else msg = 'Each digit refreshes ' + fmtHz(per) + ' times a second: the eye sees one steady number.';
   $('note').textContent = msg;
 }
 

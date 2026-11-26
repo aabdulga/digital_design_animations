@@ -7,16 +7,8 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/circuit.js"></script>
 <style>
-  /* travelling bits: one chip per wire segment, slid along it on the clock edge */
-  .sch .chip { opacity: 0; }
-  .sch .chip circle { fill: var(--wire); }
-  .sch .chip.one circle { fill: var(--hi); }
-  .sch .chip text { fill: #fff; font-weight: 600; font-size: 12px; }
-  .sch .chip.travel { animation: sr-travel .55s ease-in-out forwards; }
-  @keyframes sr-travel { 0% { opacity: 1; transform: translateX(0); } 100% { opacity: 1; transform: translateX(var(--dx)); } }
   .word { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .word input { width: 96px; letter-spacing: .15em; }
-  @media (prefers-reduced-motion: reduce) { .sch .chip.travel { animation-duration: .01s; } }
 </style>
 </head>
 <body>
@@ -25,7 +17,7 @@
     <a class="backlink" href="../index.html#shift-register">← All components</a>
     <p class="kicker">Sequential</p>
     <h1>Shift Register</h1>
-    <p>A 4-bit shift-right register. Four D flip-flops share one clock, and each flip-flop's D input is the previous flip-flop's Q. On every rising edge the whole word moves one position to the right: <code>shr_in</code> enters at Q3, and Q0 falls out as <code>shr_out</code>.</p>
+    <p>Four D flip-flops in a chain, each fed by the one before. Every clock edge moves the word one place right.</p>
   </header>
 
   <section class="panel blockview">
@@ -36,10 +28,10 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>Think of a row of four seats. On every clock edge everybody moves one seat to the right: a new bit sits down at Q3 from shr_in, and the bit in Q0 leaves through shr_out.</p>
+      <p>On each clock edge, shr_in enters at Q3, every bit moves one place right, and Q0 leaves through shr_out.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button><button class="btn" id="bclk">Pulse clock</button></div>
-      <p>Animate shifts in the serial word from the controls below. Clock here or in the circuit below; both views share the same register.</p>
+      <p>Animate shifts in the serial word set below.</p>
     </div>
   </section>
 
@@ -50,9 +42,8 @@
            aria-label="Four D flip-flops chained in series with a common clock. shr_in feeds the first D input, each Q feeds the next D, and the last Q is shr_out. Each Q is also tapped as a parallel output."></svg>
       <div class="legend">
         <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>data at 1</span><span><i class="ctrl"></i>clock edge</span>
-        <span>Click the shr_in square to flip it.</span>
       </div>
-      <p class="note">Next state on the edge: <code>Q3 ← shr_in</code>, <code>Q2 ← Q3</code>, <code>Q1 ← Q2</code>, <code>Q0 ← Q1</code>. Nothing else changes between edges.</p>
+      <p class="note">On the edge: <code>Q3 ← shr_in</code>, <code>Q2 ← Q3</code>, <code>Q1 ← Q2</code>, <code>Q0 ← Q1</code>.</p>
     </section>
 
     <section class="panel ctl">
@@ -71,26 +62,26 @@
         <input type="text" id="wordin" value="1011" maxlength="8" inputmode="numeric" pattern="[01]*" aria-label="Serial word to shift in">
         <button class="btn" id="play">Shift in</button>
       </div>
-      <p class="note" style="margin:0">Shifts the word in LSB first (rightmost bit first), one bit per cycle, so after 4 edges Q3 Q2 Q1 Q0 holds it in parallel: serial-to-parallel conversion. Four more edges push it out through shr_out: parallel-to-serial.</p>
+      <p class="note" style="margin:0">Shifts the word in rightmost bit first, one bit per edge.</p>
       <h2 style="margin-top:6px">State per cycle</h2>
       <table class="tt" id="tt">
         <thead><tr><th>cycle</th><th>shr_in</th><th class="sep">Q3..Q0</th><th class="sep">shr_out</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="note" style="margin:0">The highlighted row is the current cycle, before its edge.</p>
+      <p class="note" style="margin:0">Highlighted: the current cycle, before its edge.</p>
     </section>
   </div>
 
   <section class="panel scroll">
     <h2>Timing diagram</h2>
     <svg id="tim" role="img" aria-label="Timing diagram of shr_in, clk, Q3 to Q0 and shr_out"></svg>
-    <p class="note">A bit written on shr_in appears on Q3 after the next edge, then walks down one row per cycle: follow the diagonal.</p>
+    <p class="note">Follow a bit down the diagonal, one row per cycle.</p>
   </section>
 
   <section class="notes">
-    <div><h3>One position per edge</h3><p>All four flip-flops sample their D inputs at the same rising edge, so each one captures the value its neighbour held just before the edge. A bit therefore moves exactly one stage per clock, never further.</p></div>
-    <div><h3>Serial in, parallel out</h3><p>Feed a word one bit at a time into <code>shr_in</code>. After 4 edges all four bits are available at once on Q3..Q0. This is how a serial link (one wire) is turned back into a parallel word.</p></div>
-    <div><h3>Parallel out, serial out</h3><p>Keep clocking and the stored word leaves through <code>shr_out</code>, one bit per cycle. The same chain also works as a 4-cycle delay line: whatever enters at shr_in appears at shr_out four edges later.</p></div>
+    <div><h3>One position per edge</h3><p>All four flip-flops sample at the same edge, so each captures what its neighbour held just before. A bit moves exactly one stage per clock.</p></div>
+    <div><h3>Serial in, parallel out</h3><p>Feed a word into <code>shr_in</code> one bit at a time. After 4 edges all four bits sit on Q3..Q0 at once.</p></div>
+    <div><h3>Serial out, delay line</h3><p>Keep clocking and the word leaves through <code>shr_out</code>, one bit per cycle. Whatever enters shr_in comes out four edges later.</p></div>
   </section>
 </main>
 
@@ -142,14 +133,8 @@
   var outLed = DD.led(svg, 700, dy, 9);
   DD.text(svg, 700, dy + 28, 'shr_out', 'lbl');
 
-  /* travelling chips, one per wire segment, drawn above the wires */
-  var chips = segStart.map(function (sx, i) {
-    var g = el('g', { 'class': 'chip' });
-    g.style.setProperty('--dx', (segEnd[i] - sx - 4) + 'px');
-    DD.el('circle', { cx: sx, cy: dy, r: 9 }, g);
-    var t = DD.text(g, sx, dy + 4, '0', 'lbl');
-    return { g: g, t: t };
-  });
+  /* one path per wire segment: on the clock edge each bit propagates into the next flip-flop */
+  var segPath = segStart.map(function (sx, i) { return 'M' + sx + ',' + dy + 'H' + segEnd[i]; });
 
   var pIn = DD.pin(svg, 100, dy, 'shr_in', { onToggle: function (v) { if (busy) return; IN = v; render(); } });
 
@@ -228,16 +213,11 @@
     animateBlock(vals);
     DD.setHi(W.clk, 1);
     DD.restart(edge, 'flash-once');
-    chips.forEach(function (c, i) {
-      c.t.textContent = vals[i];
-      c.g.classList.toggle('one', !!vals[i]);
-      DD.restart(c.g, 'travel');
-    });
+    segPath.forEach(function (d, i) { DD.token(svg, d, { value: vals[i], dur: 500 }); });
     return new Promise(function (res) {
       setTimeout(function () {
         hist.push({ in: IN, q: Q.slice() });
         Q = [IN, Q[0], Q[1], Q[2]];
-        chips.forEach(function (c) { c.g.classList.remove('travel'); });
         busy = false; render(); res();
       }, 600);
     });

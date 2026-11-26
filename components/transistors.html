@@ -64,7 +64,7 @@ table.cmp tr.now td { font-weight: 600; }
     <a class="backlink" href="../index.html#transistors">← All components</a>
     <p class="kicker">Foundations</p>
     <h1>MOS Transistors as Switches</h1>
-    <p>Every gate on the following pages is built from MOS transistors. For digital logic a transistor is a switch with three terminals: the voltage on the gate G decides whether the drain D and the source S are connected. An NMOS transistor turns on when G = 1; a PMOS transistor turns on when G = 0.</p>
+    <p>Every gate on this site is built from MOS transistors. In logic, a transistor is a switch: the gate G decides whether drain D and source S are connected.</p>
   </header>
 
   <section class="panel blockview">
@@ -75,11 +75,10 @@ table.cmp tr.now td { font-weight: 600; }
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>The gate does not carry current into the transistor. It only controls the switch: G = 1 closes it, G = 0 opens it. While it is closed, current flows from D to S.</p>
+      <p>An NMOS closes when G = 1 and opens when G = 0. While closed, current flows from D to S.</p>
       <div class="row"><span class="lab">Gate</span><button class="bit ctrl" id="bg"><small>G</small><span class="v">0</span></button></div>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>G is shared by every view on this page: flip it here, in the drawing, or with the gate-voltage slider below.</p>
     </div>
   </section>
 
@@ -90,7 +89,7 @@ table.cmp tr.now td { font-weight: 600; }
            aria-label="Cross-section of an NMOS transistor: a p-type substrate with two n+ regions, source and drain, and a gate electrode on a thin oxide between them. A channel of electrons forms under the gate when the gate voltage exceeds the threshold."></svg>
       <div class="legend">
         <span><i class="hi"></i>electrons (e⁻)</span><span><i class="ctrl"></i>gate voltage</span>
-        <span>Hollow circles: holes, the p-type substrate's own carriers.</span>
+        <span>Hollow circles: holes.</span>
       </div>
     </section>
 
@@ -117,7 +116,7 @@ table.cmp tr.now td { font-weight: 600; }
            aria-label="Cross-section of a PMOS transistor: an n-type substrate with p+ source and drain regions. When the gate is at 0 a channel of holes forms under it."></svg>
     </div>
     <div class="fn" id="pfn" style="margin-top:10px"></div>
-    <p class="note">A PMOS transistor is the mirror image: an <b>n-type</b> substrate (an n-well in a real chip) with <b>p+</b> source and drain regions. Its source sits at V<sub>DD</sub>, so a gate at 0 is far below the source. That pulls <b>holes</b> (missing electrons, drawn as hollow circles) up under the gate and opens a p-type channel. The bubble on the symbol says: on when the gate is 0.</p>
+    <p class="note">The mirror image: n-type substrate, p+ regions, and a channel of holes that forms when G = 0. The bubble means "on at 0".</p>
   </section>
 
   <section class="panel scroll">
@@ -134,13 +133,13 @@ table.cmp tr.now td { font-weight: 600; }
         <tr><td>Place in a CMOS gate</td><td data-c="n">pull-down network, to GND</td><td data-c="p">pull-up network, to V<sub>DD</sub></td></tr>
       </tbody>
     </table>
-    <p class="note">The highlighted column is the transistor that is on for the current G. With the same gate signal, exactly one of the two conducts: that is the idea behind every CMOS gate.</p>
+    <p class="note">For any G, exactly one of the two is on (highlighted). Every CMOS gate builds on this.</p>
   </section>
 
   <section class="notes">
-    <div><h3>A voltage-controlled switch</h3><p>The gate is separated from the silicon by an insulating oxide, so no current flows into it. Its voltage alone opens or closes the path between drain and source. That is why one gate output can drive many transistor gates.</p></div>
-    <div><h3>Strong 0, weak 1</h3><p>An NMOS stops conducting once its source rises to V<sub>G</sub> − V<sub>t</sub>, so it can pull a node fully down to 0 but only up to V<sub>DD</sub> − V<sub>t</sub>. A PMOS is the opposite. CMOS uses PMOS to pull up and NMOS to pull down, so every output is a strong 0 or 1.</p></div>
-    <div><h3>Threshold voltage</h3><p>V<sub>t</sub> is the gate voltage at which enough electrons gather under the gate to form a channel. Below it the transistor is off; above it, the higher V<sub>G</sub> goes, the more electrons and the more current. Logic only uses the two ends: 0 V and V<sub>DD</sub>.</p></div>
+    <div><h3>A voltage-controlled switch</h3><p>Oxide insulates the gate, so no current flows into it. That is why one output can drive many gates.</p></div>
+    <div><h3>Strong 0, weak 1</h3><p>An NMOS pulls fully to 0 but only up to V<sub>DD</sub> − V<sub>t</sub>; a PMOS is the opposite. So CMOS pulls up with PMOS and down with NMOS.</p></div>
+    <div><h3>Threshold voltage</h3><p>Below V<sub>t</sub> there is no channel; above it, more V<sub>G</sub> means more current. Logic uses only 0 V and V<sub>DD</sub>.</p></div>
   </section>
 </main>
 
@@ -189,12 +188,11 @@ table.cmp tr.now td { font-weight: 600; }
   function showPair(o, g, on) {
     o.shown = on;
     DD.setHi(o.ch, on); DD.setHi(o.dw, on); DD.setHi(o.sw, on); DD.setHi(o.lever, on);
-    DD.flow(o.dw, on && DD.reduceMotion); DD.flow(o.sw, on && DD.reduceMotion);
+    DD.flow(o.dw, on); DD.flow(o.sw, on);
     o.lever.style.transform = on ? 'none' : 'rotate(-32deg)';
     o.coil.classList.toggle('hi', !!g);
-    if (!on) o.svg.querySelectorAll('.token.cur').forEach(function (t) { t.remove(); });
   }
-  /* gate beads arrive, the switch flips, then charge beads keep flowing top → bottom while it is on */
+  /* the gate signal propagates in, the switch flips, then charge propagates once top → bottom */
   async function animatePair(o, g, on) {
     var my = ++o.gen;
     await Promise.all(o.gPath.map(function (d) { return DD.token(o.svg, d, { value: g, ctrl: g, dur: 650 }); }));
@@ -204,11 +202,9 @@ table.cmp tr.now td { font-weight: 600; }
   }
   async function flowLoop(o, my) {
     if (DD.reduceMotion) return;
-    await DD.sleep(250);
-    while (my === o.gen) {
-      o.cPath.forEach(function (d) { DD.token(o.svg, d, { dur: 1100, r: 5 }); o.svg.lastChild.classList.add('cur'); });
-      await DD.sleep(420);
-    }
+    await DD.sleep(150);
+    if (my !== o.gen) return;
+    o.cPath.forEach(function (d) { DD.token(o.svg, d, { dur: 600 }); });
   }
   function renderPair(o, g) {
     var on = o.p ? 1 - g : g;
@@ -347,9 +343,9 @@ table.cmp tr.now td { font-weight: 600; }
       ? 'VG = ' + VG.toFixed(2) + ' V < Vt → no channel, OFF'
       : 'VG = ' + VG.toFixed(2) + ' V ≥ Vt → channel, ON';
     $('xnote').innerHTML = VG < VT
-      ? (VG > 0 ? 'The positive gate pushes the substrate\'s holes away (dashed depletion region), but not yet enough electrons gather to connect source and drain.' : 'With the gate at 0 V the two n+ regions are separated by p-type silicon. No path, no current.')
-      : (VD ? 'Electrons enter from the source and drift through the channel to the drain. Current is defined the other way: <b>I<sub>D</sub> flows from D to S</b>.'
-            : 'A thin layer of electrons now connects the two n+ regions. Apply a drain voltage to make them move. Higher V<sub>G</sub> gives a thicker channel and more current.');
+      ? (VG > 0 ? 'Holes are pushed away (dashed region), but no channel has formed yet.' : 'p-type silicon separates the two n+ regions. No path, no current.')
+      : (VD ? 'Electrons drift from S to D, so <b>current I<sub>D</sub> flows from D to S</b>.'
+            : 'An electron channel connects the n+ regions. Apply a drain voltage to make current flow.');
     /* PMOS cross-section follows the logic level: gate at 0 → full hole channel */
     xp.gate.style.setProperty('--g', G);
     xp.gT.textContent = G ? '1.2 V' : '0 V';

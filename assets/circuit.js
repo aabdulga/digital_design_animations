@@ -241,30 +241,36 @@
 
   /* ---------- animation ---------- */
   var reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  /* token(parent, path, { value, ctrl, dur, r }) sends a small labelled bead along a path.
-     path: an SVG path element or a path string (it is drawn invisibly). Bead is orange for 1,
-     grey for 0, teal with ctrl. Resolves when the bead arrives (immediately with reduced motion). */
+  /* token(parent, path, { value, ctrl, dur }) shows a signal propagating: the wire fills with the
+     signal's color from its start to its end, once, then the fill fades into the wire's own color.
+     This is the one propagation animation used on every page: no beads, no looping motion.
+     path: an SVG path element or a path string. Orange for 1, teal with ctrl, grey for 0.
+     Resolves when the fill reaches the end (immediately with reduced motion).
+     (opts.r is accepted for older callers and ignored.) */
+  var SWEEP_MAX = 650;                    /* ms; long hops never drag */
   function token(parent, path, opts) {
     opts = opts || {};
-    var p = typeof path === 'string' ? el('path', { d: path, fill: 'none', stroke: 'none' }, parent) : path;
-    var len = p.getTotalLength(), dur = opts.dur || 600, r = opts.r || 8;
-    var v = opts.value;
-    var g = el('g', { 'class': 'token' + (v === 0 ? ' v0' : '') + (opts.ctrl ? ' ctrl' : '') }, parent);
-    el('circle', { r: r }, g);
-    if (v !== undefined && v !== null) { var t = text(g, 0, 4, String(v), 'lbl'); t.style.fontSize = (r * 1.25) + 'px'; }
-    function done() { if (g.parentNode) g.parentNode.removeChild(g); if (typeof path === 'string' && p.parentNode) p.parentNode.removeChild(p); }
-    if (reduceMotion || !len) { done(); return Promise.resolve(); }
-    var p0 = p.getPointAtLength(0);
-    g.setAttribute('transform', 'translate(' + p0.x + ',' + p0.y + ')');
+    var d = typeof path === 'string' ? path : path.getAttribute('d');
+    var v = opts.value, zero = v === 0 || v === '0';
+    if (reduceMotion || !d) return Promise.resolve();
+    var p = el('path', { d: d, 'class': 'sweep' + (zero ? ' v0' : opts.ctrl ? ' ctrl' : '') }, parent);
+    var len = p.getTotalLength(), dur = Math.min(opts.dur || 500, SWEEP_MAX);
+    if (!len) { parent.removeChild(p); return Promise.resolve(); }
+    p.style.strokeDasharray = len + ' ' + len;
+    p.style.strokeDashoffset = len;
     return new Promise(function (res) {
       var t0 = null, finished = false;
-      function finish() { if (finished) return; finished = true; done(); res(); }
+      function finish() {
+        if (finished) return; finished = true;
+        p.style.strokeDashoffset = 0; p.classList.add('out');
+        setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 300);
+        res();
+      }
       function step(ts) {
         if (finished) return;
         if (t0 === null) t0 = ts;
-        var k = Math.min(1, (ts - t0) / dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-        var pt = p.getPointAtLength(e * len);
-        g.setAttribute('transform', 'translate(' + pt.x + ',' + pt.y + ')');
+        var k = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - k, 3);   /* ease-out: starts promptly */
+        p.style.strokeDashoffset = len * (1 - e);
         if (k < 1) requestAnimationFrame(step); else finish();
       }
       requestAnimationFrame(step);
@@ -272,7 +278,7 @@
       setTimeout(finish, dur + 250);
     });
   }
-  /* flow(els, on): marching-dash animation on wires that are currently carrying the selected signal */
+  /* flow(els, on): marks wires on the active path. Static emphasis (slightly heavier stroke), never animated. */
   function flow(els, on) {
     if (!els) return;
     if (els.length === undefined || els.tagName) els = [els];

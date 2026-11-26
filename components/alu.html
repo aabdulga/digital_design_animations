@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>8-bit ALU</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* keep the datapath legible on phones; its panel scrolls sideways */
+  #sch { min-width: 560px; }
+  .sch .dim { opacity: .25; transition: opacity .3s; }
+  .sch .bval { font-size: 11px; font-weight: 600; fill: var(--fg); }
+  .ops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .ops .btn { font-family: var(--mono); padding: 6px 2px; }
+  #tt th, #tt td { white-space: nowrap; padding: 4px 4px; }
+  .ops .btn small { display: block; color: var(--muted); font-weight: 500; font-size: .7rem; line-height: 1.1; }
+  .ops .btn.sel { background: var(--ctrl-soft); border-color: var(--ctrl); color: var(--ctrl); }
+  .ops .btn.sel small { color: var(--ctrl); }
+  .num { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 7.2em; gap: 8px; align-items: center; }
+  .num .lab { min-width: 0; }
+  .num output { font-family: var(--mono); font-size: .85rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .num input { width: 100%; }
+  #cap b { color: var(--fg); }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#alu">← All components</a>
+    <p class="kicker">Datapath</p>
+    <h1>8-bit ALU</h1>
+    <p>The arithmetic logic unit at the heart of a processor. It computes every answer at once, then a mux keeps the one you asked for.</p>
+  </header>
+
+  <section class="panel blockview">
+    <div>
+      <h2>Block view</h2>
+      <svg id="blk" class="sch" viewBox="20 20 440 310" width="440" height="310" role="img"
+           aria-label="ALU symbol: 8-bit inputs A and B on the left, the 2-bit ALUControl underneath, the 8-bit Result and the Zero flag on the right."></svg>
+    </div>
+    <div class="say">
+      <h2>What it does</h2>
+      <p>Two 8-bit words go in and one comes out. ALUControl picks add, subtract, AND or OR; Zero is 1 when the result is 0.</p>
+      <div class="fn" id="bfn"></div>
+      <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
+    </div>
+  </section>
+
+  <div class="top">
+    <section class="panel scroll">
+      <h2>Datapath</h2>
+      <svg id="sch" class="sch" viewBox="0 0 700 490" width="700" height="490" role="img"
+           aria-label="A and B fan out to an adder, an AND block and an OR block. ALUControl bit 0 inverts B through XOR gates and sets the adder's carry-in. A 4-to-1 mux on ALUControl picks the Result, and an 8-input NOR of the Result gives Zero."></svg>
+      <p class="note" id="cap"></p>
+      <div class="legend">
+        <span><i class="lo"></i>0</span><span><i class="hi"></i>data, nonzero</span><span><i class="ctrl"></i>ALUControl bit at 1</span>
+        <span>Thick lines are 8-bit buses.</span>
+      </div>
+    </section>
+
+    <section class="panel ctl">
+      <h2>Operation</h2>
+      <div class="row ops" id="ops">
+        <button class="btn" data-op="0"><small>00</small>ADD</button>
+        <button class="btn" data-op="1"><small>01</small>SUB</button>
+        <button class="btn" data-op="2"><small>10</small>AND</button>
+        <button class="btn" data-op="3"><small>11</small>OR</button>
+      </div>
+      <div class="num"><span class="lab">A</span><input type="range" id="ra" min="0" max="255" value="45" aria-label="A"><output id="va"></output></div>
+      <div class="num"><span class="lab">B</span><input type="range" id="rb" min="0" max="255" value="27" aria-label="B"><output id="vb"></output></div>
+      <div class="readout"><span>Result</span><b id="rdec">0</b><span id="rbin"></span><span>Zero = <b id="zv" style="font-size:1.2rem">0</b></span></div>
+      <div class="fn" id="fn"></div>
+      <div class="row">
+        <button class="btn primary" id="play">⏸ Pause</button>
+        <button class="btn" id="step">Step ⏭</button>
+      </div>
+      <h2 style="margin-top:6px">Function table</h2>
+      <table class="tt" id="tt">
+        <thead><tr><th>ALUControl</th><th>op</th><th class="sep">Result</th><th>now</th></tr></thead>
+        <tbody>
+          <tr class="pick" data-k="0"><td>00</td><td>ADD</td><td class="sep">A + B</td><td></td></tr>
+          <tr class="pick" data-k="1"><td>01</td><td>SUB</td><td class="sep">A + ~B + 1</td><td></td></tr>
+          <tr class="pick" data-k="2"><td>10</td><td>AND</td><td class="sep">A &amp; B</td><td></td></tr>
+          <tr class="pick" data-k="3"><td>11</td><td>OR</td><td class="sep">A | B</td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin:0">Click a row to pick the operation.</p>
+    </section>
+  </div>
+
+  <section class="notes">
+    <div><h3>Subtract with the adder</h3><p>A − B = A + ~B + 1. ALUControl[0] inverts B through eight XOR gates and also feeds the carry-in.</p></div>
+    <div><h3>8-bit wrap</h3><p>Results keep only 8 bits, so 27 − 45 gives 238, which is −18 in two's complement.</p></div>
+    <div><h3>Why Zero matters</h3><p>Subtract two values and check Zero to test if they are equal. That is how a branch-if-equal works.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var A = 45, B = 27, op = 0, stage = 0, playing = !DD.reduceMotion, timer = null;
+  var NAMES = ['ADD', 'SUB', 'AND', 'OR'], SYM = ['+', '−', '&', '|'];
+  function b8(v) { var s = DD.bin(v, 8); return s.slice(0, 4) + ' ' + s.slice(4); }
+  function calc() {
+    var c0 = op & 1, bx = c0 ? (~B & 255) : B;
+    var sum = (A + bx + c0) & 255, an = A & B, o = A | B;
+    var r = [sum, sum, an, o][op];
+    return { c0: c0, c1: op >> 1, bx: bx, sum: sum, an: an, o: o, r: r, z: r === 0 ? 1 : 0 };
+  }
+  function signedNote(v) { return v > 127 ? ' (' + (v - 256) + ' signed)' : ''; }
+
+  /* ================= datapath ================= */
+  var svg = document.getElementById('sch');
+  var W = {};                                     /* signal name -> wires/dots */
+  function reg(n, e) { (W[n] = W[n] || []).push(e); return e; }
+  function wire(n, pts, cls) { return reg(n, DD.wire(svg, pts, cls)); }
+  function dot(n, x, y, cls) { return reg(n, DD.dot(svg, x, y, cls)); }
+
+  /* control lines along the top */
+  wire('c1', [[140, 30], [540, 30], [540, 111]], 'ctrl');
+  wire('c0', [[140, 62], [530, 62], [530, 107]], 'ctrl');
+  var xg = DD.gate(svg, 'xor', 190, 170, { h: 36, w: 46 });
+  wire('c0', [[180, 62], [180, xg.ins[0][1]], xg.ins[0]], 'ctrl'); dot('c0', 180, 62, 'ctrl');
+  wire('c0', [[370, 62], [370, 119]], 'ctrl'); dot('c0', 370, 62, 'ctrl');
+  DD.text(svg, 376, 112, 'Cin', 'lbl small', 'start');
+  DD.text(svg, 213, 222, 'XOR ×8', 'lbl small');
+
+  /* A and B sources */
+  DD.block(svg, 14, 122, 50, 36, { title: 'A' });
+  DD.block(svg, 14, 286, 50, 36, { title: 'B' });
+  var aT = DD.text(svg, 39, 176, '', 'bval'), bT = DD.text(svg, 39, 340, '', 'bval');
+  wire('A', [[64, 140], [300, 140]], 'bus');
+  wire('A', [[110, 140], [110, 342], [300, 342]], 'bus');
+  wire('A', [[110, 280], [300, 280]], 'bus');
+  dot('A', 110, 140); dot('A', 110, 280);
+  wire('B', [[64, 304], [300, 304]], 'bus');
+  wire('B', [[150, 304], [150, xg.ins[1][1]], xg.ins[1]], 'bus');
+  wire('B', [[150, 304], [150, 370], [300, 370]], 'bus');
+  dot('B', 150, 304);
+  DD.slash(svg, 82, 140, 8); DD.slash(svg, 82, 304, 8);
+  wire('BX', [xg.out, [300, 188]], 'bus');
+  var bxT = DD.text(svg, 268, 180, '', 'lbl small');
+
+  /* the three blocks */
+  var addB = DD.block(svg, 300, 119, 140, 90), andB = DD.block(svg, 300, 264, 140, 56), orB = DD.block(svg, 300, 328, 140, 56);
+  DD.text(svg, 370, 148, 'Adder', 'lbl title'); var addF = DD.text(svg, 370, 166, '', 'lbl small');
+  var addT = DD.text(svg, 370, 190, '', 'bval');
+  DD.text(svg, 370, 286, 'AND', 'lbl title'); var andT = DD.text(svg, 370, 306, '', 'bval');
+  DD.text(svg, 370, 350, 'OR', 'lbl title'); var orT = DD.text(svg, 370, 370, '', 'bval');
+
+  /* mux */
+  var mx = DD.muxShape(svg, 510, 100, 50, 320, 4);
+  var muxIn = [];
+  for (var k = 0; k < 4; k++) muxIn.push(DD.text(svg, 516, mx.ins[k][1] + 4, DD.bin(k, 2), 'lbl small', 'start'));
+  DD.text(svg, 535, 264, '4:1', 'lbl small');
+  wire('S', [[440, 164], [470, 164]], 'bus');
+  wire('S0', [[470, 164], [510, 164]], 'bus');
+  wire('S1', [[470, 164], [470, 228], [510, 228]], 'bus'); dot('S1', 470, 164);
+  wire('N', [[440, 292], [510, 292]], 'bus');
+  wire('O', [[440, 356], [510, 356]], 'bus');
+
+  /* Result and Zero */
+  wire('R', [mx.out, [664, 260]], 'bus');
+  DD.slash(svg, 575, 260, 8);
+  DD.text(svg, 632, 248, 'Result', 'lbl title');
+  var rT = DD.text(svg, 632, 280, '', 'bval'), rD = DD.text(svg, 632, 296, '', 'lbl small');
+  wire('Z', [[590, 260], [590, 440], [610, 440]], 'bus'); dot('Z', 590, 260);
+  var ng = DD.gate(svg, 'nor', 610, 422, { n: 1, h: 36, w: 48 });
+  DD.text(svg, 634, 414, '8-in NOR', 'lbl small');
+  wire('ZO', [ng.out, [665, 440]]);
+  var zLed = DD.led(svg, 676, 440, 11);
+  var zT = DD.text(svg, 662, 474, 'Zero', 'lbl title');
+
+  /* ALUControl pins */
+  var pC1 = DD.pin(svg, 140, 30, 'ALUControl[1]', { ctrl: 1, onToggle: function (v) { setOp((v << 1) | (op & 1), 1); } });
+  var pC0 = DD.pin(svg, 140, 62, 'ALUControl[0]', { ctrl: 1, onToggle: function (v) { setOp((op & 2) | v, 1); } });
+
+  var CAPS = [
+    ['Inputs arrive', 'A and B fan out to all three blocks at once.'],
+    ['Every block computes', 'The adder, AND and OR all produce an answer in parallel.'],
+    ['The mux selects', 'ALUControl picks one answer; the others are ignored.'],
+    ['Result appears', 'The chosen 8-bit value leaves the ALU.'],
+    ['Zero flag', 'The NOR of all eight Result bits is 1 only if Result is 0.']
+  ];
+
+  /* what each stage lights, and the beads that travel when it starts */
+  function showStage(s, c) {
+    var pick = op < 2 ? 'add' : op === 2 ? 'and' : 'or';
+    var dim = {
+      S: s >= 2 && op >= 2, S0: s >= 2 && op !== 0, S1: s >= 2 && op !== 1,
+      N: s >= 2 && op !== 2, O: s >= 2 && op !== 3, BX: s >= 2 && op >= 2
+    };
+    var val = { A: A, B: B, BX: c.bx, S: c.sum, S0: c.sum, S1: c.sum, N: c.an, O: c.o, R: c.r, Z: c.r, ZO: c.z };
+    var from = { A: 0, B: 0, BX: 1, S: 1, S0: 1, S1: 1, N: 1, O: 1, R: 3, Z: 4, ZO: 4 };
+    var now = [['A', 'B'], ['BX', 'S', 'S0', 'S1', 'N', 'O'], ['S' + op, 'N', 'O', 'S'], ['R'], ['Z', 'ZO']][s];
+    for (var n in from) {
+      var reached = s >= from[n];
+      DD.setHi(W[n], reached && !dim[n] && val[n] !== 0);
+      W[n].forEach(function (e) { e.classList.toggle('dim', !!dim[n]); });
+      var flowing = now.indexOf(n) >= 0 && !dim[n] && (s !== 2 || n === 'S' + op || (n === 'S' && op < 2) || (n === 'N' && op === 2) || (n === 'O' && op === 3));
+      DD.flow(W[n].filter(function (e) { return e.tagName === 'path'; }), flowing);
+    }
+    DD.flow(W.c1.concat(W.c0).filter(function (e) { return e.tagName === 'path'; }), s === 2);
+    [['add', addB], ['and', andB], ['or', orB]].forEach(function (p) {
+      p[1].hot(s === 1 || (s >= 2 && p[0] === pick));
+      p[1].g.classList.toggle('dim', s >= 2 && p[0] !== pick);
+    });
+    xg.g.classList.toggle('dim', s >= 2 && op >= 2);
+    xg.set(c.c0);
+    muxIn.forEach(function (t, k) { t.setAttribute('class', s >= 2 && k === op ? 'lbl val' : 'lbl small'); t.style.fontSize = s >= 2 && k === op ? '11px' : ''; });
+    var on1 = s >= 1;
+    bxT.textContent = b8(c.bx);
+    addF.textContent = c.c0 ? 'A + ~B + 1' : 'A + B';
+    addT.textContent = on1 ? b8(c.sum) + ' = ' + c.sum : '…';
+    andT.textContent = on1 ? b8(c.an) + ' = ' + c.an : '…';
+    orT.textContent = on1 ? b8(c.o) + ' = ' + c.o : '…';
+    rT.textContent = s >= 3 ? b8(c.r) : '…'; rD.textContent = s >= 3 ? '= ' + c.r : '';
+    zLed.set(s >= 4 && c.z); ng.set(s >= 4 && c.z);
+    zT.textContent = s >= 4 ? 'Zero = ' + c.z : 'Zero';
+    document.getElementById('cap').innerHTML = '<b>Step ' + (s + 1) + ' of 5: ' + CAPS[s][0] + '.</b> ' + CAPS[s][1];
+  }
+  function beads(s, c) {
+    var T = [];
+    if (s === 0) T = [['M64,140H300', A], ['M64,304H300', B], ['M110,140V342H300', A], ['M150,304V370H300', B]];
+    if (s === 1) T = [['M236,188H300', c.bx], ['M440,164H510', c.sum], ['M440,292H510', c.an], ['M440,356H510', c.o]];
+    if (s === 2) return Promise.all([DD.token(svg, 'M140,30H540V111', { value: c.c1, ctrl: 1, dur: 700 }),
+                                     DD.token(svg, 'M140,62H530V107', { value: c.c0, ctrl: 1, dur: 700 })]);
+    if (s === 3) T = [['M560,260H664', c.r]];
+    if (s === 4) T = [['M590,260V440H610', c.r]];
+    return Promise.all(T.map(function (t) { return DD.token(svg, t[0], { value: t[1], dur: 700, r: 11 }); }));
+  }
+  var dgen = 0;
+  async function goStage(s, animate) {
+    var my = ++dgen, c = calc();
+    stage = s;
+    if (animate && s > 0) { showStage(s - 1, c); await beads(s, c); if (my !== dgen) return; }
+    showStage(s, c);
+    if (animate && s === 0) beads(0, c);
+  }
+
+  /* ================= block view ================= */
+  var blk = document.getElementById('blk');
+  DD.el('polygon', { points: '170,40 290,100 290,200 170,260 170,170 190,150 170,130', 'class': 'box' }, blk);
+  DD.text(blk, 240, 146, 'ALU', 'sym-name');
+  var bOpT = DD.text(blk, 240, 166, '', 'port');
+  var bA = DD.wire(blk, [[90, 85], [170, 85]], 'bus'), bB = DD.wire(blk, [[90, 215], [170, 215]], 'bus');
+  DD.text(blk, 80, 90, 'A', 'lbl title', 'end'); DD.text(blk, 80, 220, 'B', 'lbl title', 'end');
+  var bAT = DD.text(blk, 130, 76, '', 'port'), bBT = DD.text(blk, 130, 206, '', 'port');
+  var bS = [DD.wire(blk, [[200, 280], [200, 245]], 'ctrl'), DD.wire(blk, [[265, 280], [265, 212.5]], 'ctrl')];
+  var bP = [DD.pin(blk, 212, 292, '[1]', { ctrl: 1, onToggle: function (v) { setOp((v << 1) | (op & 1), 1); } }),
+            DD.pin(blk, 277, 292, '[0]', { ctrl: 1, onToggle: function (v) { setOp((op & 2) | v, 1); } })];
+  DD.text(blk, 240, 324, 'ALUControl', 'port');
+  var bR = DD.wire(blk, [[290, 135], [380, 135]], 'bus');
+  DD.text(blk, 335, 125, 'Result', 'port');
+  var bRT = DD.text(blk, 388, 139, '', 'bval', 'start');
+  var bZ = DD.wire(blk, [[290, 180], [372, 180]]);
+  var bLed = DD.led(blk, 384, 180, 11);
+  var bZT = DD.text(blk, 402, 184, 'Zero', 'lbl', 'start');
+  var bgen = 0;
+  function showOut(c) {
+    DD.setHi(bR, c.r !== 0); DD.setHi(bZ, c.z); bLed.set(c.z);
+    bRT.textContent = String(c.r); bZT.textContent = 'Zero = ' + c.z;
+  }
+  async function renderBlock(c, mode) {           /* mode: 0 instant, 1 op changed, 2 data changed */
+    DD.setHi(bA, A !== 0); DD.setHi(bB, B !== 0); bAT.textContent = A; bBT.textContent = B;
+    DD.setHi(bS[0], c.c1); DD.setHi(bS[1], c.c0); bP[0].set(c.c1); bP[1].set(c.c0);
+    bOpT.textContent = NAMES[op];
+    var my = ++bgen;
+    if (!mode) { showOut(c); return; }
+    if (mode === 1) {
+      await Promise.all([DD.token(blk, 'M200,280V245', { value: c.c1, ctrl: 1, dur: 450 }),
+                         DD.token(blk, 'M265,280V212.5', { value: c.c0, ctrl: 1, dur: 450 })]);
+      if (my !== bgen) return;
+    }
+    await Promise.all([DD.token(blk, 'M90,85H170', { value: A, dur: 600, r: 11 }),
+                       DD.token(blk, 'M90,215H170', { value: B, dur: 600, r: 11 })]);
+    if (my !== bgen) return;
+    await DD.token(blk, 'M290,135H380', { value: c.r, dur: 600, r: 11 });
+    if (my === bgen) showOut(c);
+  }
+
+  /* ================= controls ================= */
+  var ra = document.getElementById('ra'), rb = document.getElementById('rb'), tt = document.getElementById('tt');
+  var opBtns = document.querySelectorAll('#ops .btn');
+  function render(mode) {
+    var c = calc();
+    document.getElementById('va').textContent = b8(A) + ' ' + String(A).padStart(3, ' ');
+    document.getElementById('vb').textContent = b8(B) + ' ' + String(B).padStart(3, ' ');
+    ra.value = A; rb.value = B;
+    aT.textContent = A; bT.textContent = B;
+    document.getElementById('rdec').textContent = c.r;
+    document.getElementById('rbin').textContent = b8(c.r);
+    var zv = document.getElementById('zv'); zv.textContent = c.z; zv.style.color = c.z ? 'var(--one)' : 'var(--zero)';
+    var expr = op === 1 ? A + ' + ' + c.bx + ' + 1' : A + ' ' + SYM[op] + ' ' + B;
+    document.getElementById('fn').textContent = expr + ' = ' + c.r + signedNote(op === 1 ? c.r : -1) + ', Zero = ' + c.z;
+    document.getElementById('bfn').textContent = 'ALUControl = ' + DD.bin(op, 2) + ' → ' + NAMES[op] + ': ' + A + ' ' + SYM[op] + ' ' + B + ' = ' + c.r;
+    opBtns.forEach(function (b) { var on = +b.dataset.op === op; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+    var vals = [(A + B) & 255, (A - B) & 255, A & B, A | B];
+    tt.querySelectorAll('tbody tr').forEach(function (tr, k) { tr.lastElementChild.textContent = vals[k]; });
+    DD.markRow(tt, op);
+    pC1.set(c.c1); pC0.set(c.c0);
+    for (var n in { c0: 1, c1: 1 }) DD.setHi(W[n], c[n]);
+    renderBlock(c, mode || 0);
+  }
+  /* any change restarts the walk-through at step 1 */
+  function changed(mode) {
+    render(mode);
+    goStage(0, mode !== 0 && mode !== undefined);
+    if (playing) setPlay(true);
+  }
+  function setOp(o, anim) { if (o === op) return; op = o; changed(anim ? 1 : 0); }
+  opBtns.forEach(function (b) { b.addEventListener('click', function () { setOp(+b.dataset.op, 1); }); });
+  tt.querySelectorAll('tbody tr').forEach(function (tr) { tr.addEventListener('click', function () { setOp(+tr.dataset.k, 1); }); });
+  [[ra, 'A'], [rb, 'B']].forEach(function (p) {
+    p[0].addEventListener('input', function () { if (p[1] === 'A') A = +p[0].value; else B = +p[0].value; changed(0); });
+    p[0].addEventListener('change', function () { changed(2); });
+  });
+  var playBtn = document.getElementById('play');
+  function tick() { goStage((stage + 1) % 5, true); }
+  function setPlay(p) {
+    playing = p; clearInterval(timer);
+    if (p) timer = setInterval(tick, 1800);
+    playBtn.textContent = p ? '⏸ Pause' : '⏵ Play';
+  }
+  playBtn.addEventListener('click', function () { setPlay(!playing); if (playing) tick(); });
+  document.getElementById('step').addEventListener('click', function () { setPlay(false); tick(); });
+  var bPlay = document.getElementById('bplay');
+  bPlay.addEventListener('click', async function () {
+    bPlay.disabled = true;
+    for (var i = 0; i < 4; i++) { op = i; changed(1); await DD.sleep(DD.reduceMotion ? 700 : 2000); }
+    bPlay.disabled = false;
+  });
+
+  render(0); goStage(0, false); setPlay(playing);
+})();
+</script>
+</body>
+</html>

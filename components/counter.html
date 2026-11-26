@@ -8,8 +8,6 @@
 <script src="../assets/circuit.js"></script>
 <style>
   /* the C+1 value travelling round the feedback bus into the register */
-  .sch .pulse.travel { animation: ctr-travel .6s linear forwards; }
-  @keyframes ctr-travel { 0% { opacity: 1; offset-distance: 0%; } 100% { opacity: 1; offset-distance: 100%; } }
   /* odometer digits roll on a CSS transition; the wrap cue fades in and out */
   .sch .odo { transition: transform .35s ease-in-out; }
   .sch .odo.snap { transition: none; }
@@ -18,7 +16,6 @@
   .sch .wrapcue.show { animation: ctr-wrap 1.4s ease-out; }
   @keyframes ctr-wrap { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .sch .odo { transition: none; } .sch .wrapcue.show { animation-duration: .01s; } }
-  @media (prefers-reduced-motion: reduce) { .sch .pulse.travel { animation-duration: .01s; } }
 </style>
 </head>
 <body>
@@ -27,7 +24,7 @@
     <a class="backlink" href="../index.html#counter">← All components</a>
     <p class="kicker">Sequential</p>
     <h1>Up Counter</h1>
-    <p>A 4-bit up counter. A 4-bit load/clear register holds the count C; a <code>+1</code> block adds one to C and feeds it back to the register's data input. With <code>cnt</code> high, every rising edge loads that incremented value. When the count reaches 15 the terminal-count line <code>tc</code> goes high, and the next increment wraps around to 0.</p>
+    <p>A 4-bit register whose output goes through a <code>+1</code> block and back to its input. Each clock edge with <code>cnt</code> high adds one to the count.</p>
   </header>
 
   <section class="panel blockview">
@@ -38,10 +35,10 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>Think of a car's odometer that only goes up to 15. With cnt = 1, each clock edge rolls the number on by one; clr = 1 snaps it back to 0. At 15 the tc lamp lights, and the next count wraps to 0.</p>
+      <p>Like an odometer that tops out at 15. Each edge with cnt = 1 adds one; clr alone resets to 0. At 15, tc lights and the next count wraps to 0.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button><button class="btn" id="bclk">Pulse clock</button></div>
-      <p>Animate counts up until the counter wraps. Clock here or in the circuit below; both views share the same count.</p>
+      <p>Animate counts up until the counter wraps.</p>
     </div>
   </section>
 
@@ -52,9 +49,9 @@
            aria-label="A 4-bit register with clr, ld and clock inputs. Its output C feeds a +1 block whose output loops back to the register's D input, and a 4-input AND gate that produces tc."></svg>
       <div class="legend">
         <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>data at 1</span><span><i class="ctrl"></i>clr / cnt / clk at 1</span>
-        <span>Thick lines are 4-bit buses. Click clr or cnt to flip it.</span>
+        <span>Thick lines: 4-bit buses</span>
       </div>
-      <p class="note">The register's <code>ld</code> input is driven by <code>cnt</code>, so it loads <code>C + 1</code> only on cycles where <code>cnt = 1</code>. <code>clr</code> forces 0000. <code>tc = C3 · C2 · C1 · C0</code>.</p>
+      <p class="note"><code>cnt</code> drives the register's <code>ld</code>; <code>tc = C3 · C2 · C1 · C0</code>.</p>
     </section>
 
     <section class="panel ctl">
@@ -76,7 +73,7 @@
         <tbody>
           <tr class="pick" data-k="00"><td>0</td><td>0</td><td class="sep">Maintain</td><td>C</td></tr>
           <tr class="pick" data-k="01"><td>0</td><td>1</td><td class="sep">Increment</td><td>C + 1</td></tr>
-          <tr class="pick" data-k="10"><td>1</td><td>0</td><td class="sep">Clear (reset)</td><td>0</td></tr>
+          <tr class="pick" data-k="10"><td>1</td><td>0</td><td class="sep">Clear</td><td>0</td></tr>
           <tr class="pick" data-k="11"><td>1</td><td>1</td><td class="sep">Maintain</td><td>C</td></tr>
         </tbody>
       </table>
@@ -87,13 +84,13 @@
   <section class="panel scroll">
     <h2>Timing diagram</h2>
     <svg id="tim" role="img" aria-label="Timing diagram of clr, cnt, clk, C and tc"></svg>
-    <p class="note">Each column is one clock cycle. C updates on the rising edge; tc is combinational, so it is high during the whole time C = 15.</p>
+    <p class="note">C updates on the rising edge; tc stays high the whole time C = 15.</p>
   </section>
 
   <section class="notes">
-    <div><h3>Register plus adder</h3><p>A counter is just a register whose next value is computed from its current value. Here the logic is a <code>+1</code> incrementer; swap it for <code>−1</code> and you have a down counter.</p></div>
-    <div><h3>Terminal count</h3><p><code>tc</code> is 1 only when all four bits are 1 (C = 15). It warns that the next increment wraps to 0, and it can drive the <code>cnt</code> input of a second counter to chain two 4-bit counters into an 8-bit one.</p></div>
-    <div><h3>Why clr + cnt maintains</h3><p>In this design <code>clr</code> and <code>cnt</code> both going high is not a valid command, so the register simply holds its value. The function table lists all four combinations.</p></div>
+    <div><h3>Register plus adder</h3><p>A counter is a register whose next value comes from its current one. Swap <code>+1</code> for <code>−1</code> and it counts down.</p></div>
+    <div><h3>Terminal count</h3><p><code>tc</code> is 1 only at C = 15. Wire it to a second counter's <code>cnt</code> to build an 8-bit counter.</p></div>
+    <div><h3>Why clr + cnt maintains</h3><p>With both high, the register's muxes pick input i3, which is wired back to C, so the count holds.</p></div>
   </section>
 </main>
 
@@ -143,9 +140,6 @@
   DD.wire(svg, fb, 'bus');
   DD.text(svg, inX - 8, 82, 'D', 'lbl', 'end');
   var dT = DD.text(svg, inX + 8, 82, '0001', 'lbl val', 'start');
-  var pulse = el('circle', { r: 7, 'class': 'pulse' });
-  pulse.style.offsetPath = 'path("' + fb + '")';
-  pulse.style.offsetRotate = '0deg';
 
   /* tc = C3·C2·C1·C0: the bus splits into its four bits */
   var g = DD.gate(svg, 'and', 110, 290, { n: 4, h: 80, w: 84 });
@@ -257,13 +251,13 @@
     animateBlock(C, nextC(), k);
     DD.setHi(W.clk, 1);
     DD.restart(edge, 'flash-once');
-    if (k === '01') { DD.restart(pulse, 'travel'); plusB.hot(1); }
+    if (k === '01') { DD.token(svg, fb, { value: 1, dur: 550 }); plusB.hot(1); }
     if (k === '10') regB.hot(1);
     return new Promise(function (res) {
       setTimeout(function () {
         hist.push({ clr: clr, cnt: cnt, c: C });
         C = nextC();
-        pulse.classList.remove('travel'); plusB.hot(0); regB.hot(0);
+        plusB.hot(0); regB.hot(0);
         busy = false; render(); res();
       }, 650);
     });

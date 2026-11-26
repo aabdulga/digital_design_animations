@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inside an FPGA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* scene tabs: site buttons that wrap onto several lines */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs .btn { padding: 6px 11px; font-size: .85rem; }
+  .tabs .btn b { color: var(--muted); margin-right: 5px; font-family: var(--mono); }
+  .tabs .btn.cur { background: var(--hi-soft); border-color: var(--hi); color: var(--hi); }
+  .tabs .btn.cur b { color: inherit; }
+  .stage-panel { display: grid; gap: 12px; }
+  .stage-panel h2 { margin: 0; }
+  .scene-name { font-size: 1.15rem; font-weight: 600; margin: 2px 0 2px; }
+  .scene-sub { margin: 0; color: var(--muted); font-size: .9rem; }
+  .cap { display: flex; gap: 12px; align-items: baseline; border-left: 3px solid var(--hi); padding: 6px 12px;
+         background: color-mix(in srgb, var(--hi-soft) 45%, var(--panel)); border-radius: 0 6px 6px 0; min-height: 2.6em; }
+  .cap span { flex: none; font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .cap p { margin: 0; font-weight: 500; }
+  .stage { border: 1px solid var(--line); border-radius: 6px; }
+  #stage { display: block; width: 100%; min-width: 620px; height: auto; }
+  #stage text { font-family: var(--sans); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+  #stage text.n { stroke: none; }
+  #stage .hit { cursor: pointer; }
+  #stage .hit:hover rect { stroke-width: 2.6; }
+  .pbar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .pbar i { display: block; height: 100%; width: 0; background: var(--hi); }
+  .dots { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .dots .bit { min-width: 38px; height: 34px; color: var(--muted); }
+  .dots .bit.on { color: var(--hi); }
+  .legend i.cfg { width: 14px; height: 12px; border-radius: 3px; background: var(--ctrl-soft); border: 1.5px solid var(--ctrl); }
+  .legend i.un { background: var(--line); }
+  @media (max-width: 600px) { .dots { margin-left: 0; width: 100%; } .cap { flex-direction: column; gap: 2px; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#fpga">← All components</a>
+    <p class="kicker">Programmable Logic</p>
+    <h1>Inside an FPGA</h1>
+    <p>An FPGA is a grid of logic blocks and wires that becomes your circuit when you load bits into it. Eight scenes go from the chip down to one transistor, then build two circuits.</p>
+  </header>
+
+  <nav class="tabs" id="chips" aria-label="Scenes"></nav>
+
+  <section class="panel stage-panel">
+    <div>
+      <h2 id="sno"></h2>
+      <p class="scene-name" id="sname"></p>
+      <p class="scene-sub" id="sintro"></p>
+    </div>
+    <div class="cap" aria-live="polite"><span id="stepno"></span><p id="cap"></p></div>
+    <div class="scroll stage"><svg id="stage" viewBox="0 0 800 480" width="800" height="480" role="img" aria-label="Animated FPGA diagram for the current scene and step"></svg></div>
+    <div class="pbar"><i id="prog"></i></div>
+    <div class="row">
+      <button class="btn" id="prev" type="button">← Back</button>
+      <button class="btn primary" id="play" type="button">Pause ⏸</button>
+      <button class="btn" id="next" type="button">Next step →</button>
+      <div class="dots" id="dots"></div>
+    </div>
+    <div class="legend">
+      <span><i class="hi"></i>signal at 1</span><span><i class="lo"></i>signal at 0</span>
+      <span><i class="cfg"></i>config bit = 1</span><span><i class="un"></i>unused wire</span>
+      <span>Faded parts are not part of this step.</span>
+    </div>
+  </section>
+
+  <section class="notes">
+    <div><h3>A LUT is memory</h3><p>A k-input LUT stores 2<sup>k</sup> bits, so it can be any k-input function. Current chips use 6-input LUTs.</p></div>
+    <div><h3>Flip-flops hold state</h3><p>Each LUT has a flip-flop beside it, and one mux bit picks the direct or the clocked output.</p></div>
+    <div><h3>Routing is most of the chip</h3><p>Every switch is a pass transistor or mux set by one bit. Wiring takes more area than the logic.</p></div>
+    <div><h3>Configuration is just bits</h3><p>Every LUT cell, mux and switch is an SRAM bit. The bitstream writes them all at start-up.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+const svg=document.getElementById('stage');
+/* colour tokens: V signal at 1, Z signal at 0, K ink, X block outline, B/CT config bit, G unused wire */
+const V='var(--hi)',Z='var(--wire)',K='var(--fg)',M='var(--muted)',B='var(--ctrl)',G='var(--line)',BG='var(--panel)',CT='var(--ctrl-soft)',ST='var(--hi-soft)',X='var(--box)';
+const P='color-mix(in srgb, var(--box) 6%, var(--panel))',XT='color-mix(in srgb, var(--box) 20%, var(--panel))';
+const wc=v=>v?V:Z;   /* wire colour */
+const tc=v=>v?V:K;   /* text colour for a value */
+const ix=a=>a[0]+2*a[1]+4*a[2];
+const bits3=i=>[i&1,(i>>1)&1,(i>>2)&1];
+const MAJ=[0,0,0,1,0,1,1,1],XOR=[0,1,1,0,1,0,0,1];
+const st={lut:MAJ.slice(),manual:false,fa:3};
+
+function T(x,y,s,o={}){return `<text x="${x}" y="${y}" font-size="${o.s||14}" text-anchor="${o.a||'start'}" fill="${o.f||K}" font-weight="${o.w||500}"${o.cls?` class="${o.cls}"`:''}${o.x||''}>${s}</text>`}
+function W(p,c,w=2,x=''){return `<polyline points="${p.map(q=>q.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`}
+function dot(x,y,c=K,r=3.5){return `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`}
+function box(x,y,w,h,o={}){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??6}" fill="${o.f||P}" stroke="${o.s||X}" stroke-width="${o.sw||1.5}" ${o.x||''}/>`}
+function cell(x,y,w,h,b,o={}){const on=b===1,fs=o.fs||12;return `<g${o.act?` data-act="${o.act}" class="hit"`:''}${o.op?` opacity="${o.op}"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${on?CT:BG}" stroke="${o.hi?V:on?B:M}" stroke-width="${o.hi?3:1.3}"/><text class="n" x="${x+w/2}" y="${y+h/2+fs*.36}" font-size="${fs}" text-anchor="middle" fill="${on?B:M}" font-weight="700">${b==null?'·':b}</text></g>`}
+function along(p,f){let L=0;const sg=[];for(let i=1;i<p.length;i++){const d=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);sg.push(d);L+=d}let r=f*L;for(let i=0;i<sg.length;i++){if(r<=sg[i]){const u=sg[i]?r/sg[i]:0;return[p[i][0]+(p[i+1][0]-p[i][0])*u,p[i][1]+(p[i+1][1]-p[i][1])*u]}r-=sg[i]}return p[p.length-1]}
+/* propagation, as on every other page: the route fills with the signal colour once at the start of a step, then stays lit.
+   stepT = seconds since the current step began; when paused the route is shown already filled. */
+let stepT=1e9;
+function sweep(p,w=3.2){const k=playing?Math.min(1,stepT/.6):1,f=1-Math.pow(1-k,3);let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+ const q=[p[0]];let r=f*L;for(let i=1;i<p.length&&r>0;i++){const d=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(r>=d){q.push(p[i]);r-=d}else{q.push(along([p[i-1],p[i]],r/d));r=0}}
+ return q.length>1?W(q,V,w):''}
+function vhop(x,y1,y2,hops,c,w){let d=`M${x},${y1}`;hops.slice().sort((a,b)=>b-a).forEach(h=>{d+=` L${x},${h+6} A6,6 0 0 1 ${x},${h-6}`});return `<path d="${d} L${x},${y2}" fill="none" stroke="${c}" stroke-width="${w}"/>`}
+function tag(x,y,s){const w=s.length*7.4+24;return `<rect x="${x-w/2}" y="${y-14}" width="${w}" height="28" rx="14" fill="${K}"/>`+T(x,y+5,s,{a:'middle',s:14,w:600,f:BG,cls:'n'})}
+function pad(x,y,label,v,act){return `<g${act?` data-act="${act}" class="hit"`:''}>${box(x,y-13,34,26,{rx:4,f:v?ST:BG,s:v?V:K,sw:1.6})}${T(x+17,y+5,v,{a:'middle',s:14,w:700,f:v?V:K,cls:'n'})}${T(x+17,y-19,label,{a:'middle',s:13,w:600})}</g>`}
+
+/* compact LUT: 150x170, pins on left at y+40/70/100, output at y+78 */
+function lut(x,y,bits,ins,o={}){
+ const k=ix(ins),out=bits[k];let s=box(x,y,150,170);
+ if(o.name)s+=T(x+75,y-8,o.name,{a:'middle',s:13,w:600});
+ for(let i=0;i<8;i++){const cy=y+8+i*17;s+=W([[x+64,cy+7.5],[x+80,cy+7.5]],i===k?wc(bits[i]):G,i===k?2.5:1.2);s+=cell(x+40,cy,24,15,bits[i],{hi:i===k,fs:11})}
+ const mx=[x+88,x+98,x+108],xj=[x+28,x+20,x+12],yb=[y+152,y+158,y+164];
+ for(let j=0;j<3;j++){const py=y+40+j*30,sy=y+145-(mx[j]-x-80)*25/38;const c=o.un&&o.un[j]?G:wc(ins[j]);s+=W([[x,py],[xj[j],py],[xj[j],yb[j]],[mx[j],yb[j]],[mx[j],sy]],c,1.8)}
+ s+=`<polygon points="${x+80},${y+10} ${x+118},${y+35} ${x+118},${y+120} ${x+80},${y+145}" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`;
+ return s+W([[x+118,y+78],[x+150,y+78]],wc(out),2.5);
+}
+function ff(x,y,q,o={}){
+ let s=`<g${o.fade?' opacity=".28"':''}>`+box(x,y,70,80)+T(x+35,y-8,'flip-flop',{a:'middle',s:12,f:M});
+ s+=T(x+7,y+29,'D',{s:12,f:M})+T(x+63,y+29,'Q',{s:12,f:M,a:'end'});
+ s+=`<polyline points="${x},${y+51} ${x+9},${y+59} ${x},${y+67}" fill="none" stroke="${K}" stroke-width="1.4"/>`;
+ s+=T(x+37,y+62,q,{a:'middle',s:22,w:700,f:q?V:K,cls:'n'});
+ if(o.flash)s+=box(x-5,y-5,80,90,{f:'none',s:V,sw:2,rx:9,x:`opacity="${(o.flash*.6).toFixed(2)}"`});
+ return s+'</g>';
+}
+function mux2(x,y,sel){return `<polygon points="${x},${y} ${x+26},${y+12} ${x+26},${y+44} ${x},${y+56}" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+T(x+5,y+18,'0',{s:10,f:M,cls:'n'})+T(x+5,y+46,'1',{s:10,f:M,cls:'n'})+W([[x+13,y+50],[x+13,y+66]],B,1.6)+cell(x+3,y+66,20,16,sel,{fs:11})}
+
+const F=(n,x)=>`<g data-f="${n}">${x}</g>`;
+/* slice: two lanes, LUT at (x0,50) and (x0,260) */
+function slice(x0,s){
+ const dA=s.bA[ix(s.iA)],dB=s.bB[ix(s.iB)];let o='';
+ const ck=s.clk==null?G:wc(s.clk);
+ o+=F('clk',`<g${s.ffFade?' opacity=".3"':''}>`+vhop(x0+212,s.clkY0,163,s.hops,ck,2)+W([[x0+212,163],[x0+230,163]],ck,2)+W([[x0+212,373],[x0+230,373]],ck,2)+dot(x0+212,373,ck,3)+'</g>');
+ o+=F('lutA',lut(x0,50,s.bA,s.iA,{name:s.nA,un:s.unA}))+F('lutB',lut(x0,260,s.bB,s.iB,{name:s.nB,un:s.unB}));
+ [[0,dA,s.qA,s.mA,s.fA,'A'],[210,dB,s.qB,s.mB,s.fB,'B']].forEach(([dy,d,q,m,fl,L])=>{
+  const y=128+dy,out=m?q:d;
+  o+=F('d'+L,W([[x0+150,y],[x0+230,y]],wc(d),2.5)+dot(x0+190,y,wc(d)));
+  o+=F('by'+L,W([[x0+190,y],[x0+190,y-56],[x0+375,y-56],[x0+375,y-9],[x0+400,y-9]],m?G:wc(d),m?1.4:2.5));
+  o+=F('q'+L,W([[x0+300,y],[x0+350,y],[x0+350,y+19],[x0+400,y+19]],m?wc(q):G,m?2.5:1.4));
+  o+=F('ff'+L,ff(x0+230,y-25,q,{flash:fl,fade:!m&&s.ffFade}));
+  o+=F('mux'+L,mux2(x0+400,y-23,m));
+  o+=F('out'+L,W([[x0+426,y+5],[s.outX,y+5]],wc(out),2.5));
+ });
+ return o;
+}
+
+/* ---------- scenes: draw(t,k) where k = current step ---------- */
+function sChip(t,k){
+ const p=k,op=c=>p===0||p===c?1:.18;
+ const cx=[130,250,370,490,610],ry=[95,215,335],hy=[70,190,310,430],vx=[105,225,345,465,585,705];
+ let o=`<rect x="20" y="14" width="760" height="456" rx="14" fill="none" stroke="${M}" stroke-width="1.5"/>`;
+ let ch='';hy.forEach(y=>[-5,0,5].forEach(d=>ch+=W([[105,y+d],[705,y+d]],p===2?K:M,1.1)));vx.forEach(x=>[-5,0,5].forEach(d=>ch+=W([[x+d,70],[x+d,430]],p===2?K:M,1.1)));
+ o+=`<g opacity="${op(2)}">${ch}</g>`;
+ let io='';const pf=p===4?XT:BG,ps=p===4?X:K;
+ hy.forEach(y=>{io+=W([[48,y],[105,y]],K,1.2)+box(32,y-8,16,16,{rx:2,f:pf,s:ps})+W([[705,y],[752,y]],K,1.2)+box(752,y-8,16,16,{rx:2,f:pf,s:ps})});
+ vx.forEach(x=>{io+=W([[x,42],[x,70]],K,1.2)+box(x-8,26,16,16,{rx:2,f:pf,s:ps})+W([[x,430],[x,446]],K,1.2)+box(x-8,446,16,16,{rx:2,f:pf,s:ps})});
+ o+=`<g opacity="${op(4)}">${io}</g>`;
+ const rt=[[48,310],[345,310],[345,250],[370,250]];
+ if(p===0||p===4)o+=W(rt,Z,3.2)+sweep(rt);
+ let sb='';hy.forEach(y=>vx.forEach(x=>sb+=box(x-12,y-12,24,24,{rx:3,f:p===3?XT:BG,s:p===3?X:K,sw:p===3?2.2:1.3})));
+ o+=`<g opacity="${op(3)}">${sb}</g>`;
+ let cl='';ry.forEach(y=>cx.forEach(x=>{cl+=box(x,y,70,70,{f:p===1?XT:P,s:p===1?X:K,sw:p===1?2.4:1.4,rx:5});[12,40].forEach(d=>{cl+=box(x+10,y+d,24,18,{rx:2,f:BG,s:M,sw:1})+box(x+42,y+d+2,16,14,{rx:2,f:BG,s:M,sw:1})})}));
+ o+=`<g opacity="${op(1)}">${cl}</g>`;
+ const tags=['FPGA fabric','Logic blocks','Routing channels','Switch boxes','I/O pads'];
+ return o+tag(400,14,tags[p]);
+}
+
+function sLut(t,k){
+ const n=Math.floor(t/2.5)%8,ins=bits3(n),b=st.lut;
+ const L1=[0,1,2,3].map(j=>b[2*j+ins[0]]),L2=[0,1].map(j=>L1[2*j+ins[1]]),out=L2[ins[2]];
+ const pk1=n>>1,pk2=n>>2;let o='',tr='',inn='',cel='';
+ [[235,126],[345,192],[455,325]].forEach(([x,top],j)=>{inn+=W([[x,446],[x,top]],wc(ins[j]),2.5)+`<circle cx="${x}" cy="452" r="7" fill="${ins[j]?V:BG}" stroke="${wc(ins[j])}" stroke-width="2"/>`+T(x,474,`i${j} = ${ins[j]}`,{a:'middle',s:15,w:700})});
+ for(let i=0;i<8;i++){const yc=77+46*i,on=i===n;tr+=W([[166,yc],[220,yc]],wc(b[i]),on?3:1.5,on?'':'opacity=".45"')}
+ L1.forEach((v,j)=>{const c=100+92*j,on=j===pk1;tr+=W([[250,c],[330,c]],wc(v),on?3:1.5,on?'':'opacity=".45"')});
+ L2.forEach((v,j)=>{const c=146+184*j,on=j===pk2;tr+=W([[360,c],[440,c]],wc(v),on?3:1.5,on?'':'opacity=".45"')});
+ const mux=(x,c,h1,h2,sel,v)=>`<polygon points="${x},${c-h1} ${x+30},${c-h2} ${x+30},${c+h2} ${x},${c+h1}" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[x+2,c+(sel?1:-1)*(h1-9)],[x+28,c]],wc(v),2.4);
+ L1.forEach((v,j)=>tr+=mux(220,100+92*j,32,20,ins[0],v));
+ L2.forEach((v,j)=>tr+=mux(330,146+184*j,56,36,ins[1],v));
+ tr+=mux(440,238,104,70,ins[2],out)+T(345,46,'tree of 2-to-1 muxes',{a:'middle',s:13,f:M});
+ for(let i=0;i<8;i++)cel+=cell(120,60+46*i,46,34,b[i],{hi:i===n,fs:16,act:'lut:'+i})+T(112,82+46*i,i,{a:'end',s:11,f:M});
+ cel+=T(143,46,'memory cell #',{a:'middle',s:13,f:M});
+ o+=F('in',inn)+F('tree',tr)+F('cells',cel);
+ o+=F('out',W([[470,238],[540,238]],wc(out),3.5)+dot(540,238,wc(out),5)+T(505,226,`out = ${out}`,{a:'middle',s:15,w:700,f:tc(out)}));
+ const tx=585;let tb=T(tx,52,'i2 i1 i0',{s:13,f:M,w:600})+T(tx+150,52,'out',{s:13,f:M,w:600,a:'middle'});
+ for(let i=0;i<8;i++){const y=66+i*44,on=i===n,bb=bits3(i);if(on)tb+=box(tx-12,y,190,36,{f:ST,s:V,sw:1.5,rx:6});tb+=T(tx,y+24,`${bb[2]}&#8199;&#8201;${bb[1]}&#8199;&#8201;${bb[0]}`,{s:16,w:on?700:500,cls:'n',x:' style="letter-spacing:.35em"'})+T(tx+150,y+24,b[i],{a:'middle',s:16,w:700,f:b[i]?B:M,cls:'n'})}
+ o+=F('table',tb);
+ return o;
+}
+
+function sSlice(t){
+ const sA=[0,3,5,6,7,1,2,4],sB=[1,2,7,4,0,3,6,5];
+ const n=Math.floor(t/2)%8,kk=Math.floor(t/4),prev=((2*kk-1)%8+8)%8,ph=t%4;
+ const iA=bits3(sA[n]),iB=bits3(sB[n]),clk=ph<2?1:0,fl=ph<.7?1-ph/.7:0;
+ let o=`<rect x="22" y="16" width="758" height="454" rx="14" fill="none" stroke="${M}" stroke-width="1.5" stroke-dasharray="6 6"/>`+T(36,38,'one slice',{s:14,w:600,f:M});
+ [[iA,90,'inA'],[iB,300,'inB']].forEach(([iv,y0,g])=>{let x='';iv.forEach((v,j)=>{const y=y0+j*30;x+=W([[36,y],[100,y]],wc(v),2)+T(40,y-6,`in${j} = ${v}`,{s:12,f:tc(v),w:600})});o+=F(g,x)});
+ o+=slice(100,{iA,iB,bA:MAJ,bB:XOR,qA:MAJ[sA[prev]],qB:XOR[sB[prev]],mA:1,mB:0,fA:fl,fB:fl,clk,clkY0:462,hops:[338,282],outX:776,nA:'LUT A (majority)',nB:'LUT B (xor)'});
+ o+=F('clk',T(320,458,clk?'clock = 1':'clock = 0',{s:14,w:700,f:tc(clk)}));
+ o+=F('outA',T(770,124,'out A',{a:'end',s:14,w:700}))+F('outB',T(770,334,'out B',{a:'end',s:14,w:700}));
+ o+=F('muxA',T(538,196,'mux bit 1 = take FF',{s:13,f:B,w:700}))+F('muxB',T(538,406,'mux bit 0 = skip FF',{s:13,f:B,w:700}));
+ return o;
+}
+
+const ZP={NE:[697,193],ES:[697,307],SW:[583,307],WN:[583,193],WE:[580,250],NS:[640,190]};
+function sSB(t,k){
+ const ys=[180,240,300],xs=[160,220,280];
+ const mid=[[],[['W','N']],[['W','E']],[['W','N'],['W','S']]][k]||[];
+ const J=k===0?[[],[],[]]:[[['W','E']],mid,[['S','E']]];
+ const out=(s,i)=>({W:[40,ys[i]],E:[400,ys[i]],N:[xs[i],60],S:[xs[i],420]})[s];
+ let o=box(120,140,200,200,{f:P,rx:8})+T(220,128,'switch box',{a:'middle',w:600});
+ for(let i=0;i<3;i++)['W','E','N','S'].forEach(s=>o+=W([out(s,i),[xs[i],ys[i]]],G,2));
+ for(let i=0;i<3;i++){const pr=J[i];if(!pr.length)continue;o+=W([out(pr[0][0],i),[xs[i],ys[i]]],Z,3);pr.forEach(([a,b])=>{o+=W([[xs[i],ys[i]],out(b,i)],Z,3)});pr.forEach(([a,b])=>o+=sweep([out(a,i),[xs[i],ys[i]],out(b,i)],3))}
+ for(let i=0;i<3;i++)o+=`<circle cx="${xs[i]}" cy="${ys[i]}" r="9" fill="${CT}" stroke="${B}" stroke-width="2"/>`;
+ o+=`<circle cx="220" cy="240" r="17" fill="none" stroke="${K}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+ o+=T(220,50,'N',{a:'middle',w:700})+T(220,446,'S',{a:'middle',w:700})+T(28,245,'W',{a:'middle',w:700})+T(414,245,'E',{a:'middle',w:700});
+ o+=T(40,170,'3 wires per side',{s:12,f:M});
+ const cx=640,cy=250,on=new Set(mid.map(([a,b])=>[a,b].sort().join('')));
+ const tp={N:[640,135],E:[755,250],S:[640,365],W:[525,250]};
+ let z=`<circle cx="${cx}" cy="${cy}" r="148" fill="${P}" stroke="${K}" stroke-width="1.5" stroke-dasharray="4 3"/>`+T(cx,88,'middle junction, zoomed in',{a:'middle',s:14,w:600});
+ const pairs=[['N','E','NE'],['E','S','ES'],['S','W','SW'],['W','N','WN'],['W','E','WE'],['N','S','NS']];
+ pairs.forEach(([a,b,id])=>{const act=on.has([a,b].sort().join(''));const c=act?V:G,w=act?3:2;
+  if(id==='NS')z+=`<path d="M640,135 L640,${cy-8} A8,8 0 0 1 640,${cy+8} L640,365" fill="none" stroke="${c}" stroke-width="${w}"/>`;else z+=W([tp[a],tp[b]],c,w)});
+ pairs.forEach(([a,b,id])=>{const act=on.has([a,b].sort().join(''));const[x,y]=ZP[id];z+=`<rect x="${x-11}" y="${y-11}" width="22" height="22" rx="4" fill="${act?B:BG}" stroke="${act?B:M}" stroke-width="1.5"/>`+T(x,y+4.5,act?1:0,{a:'middle',s:12,w:700,f:act?BG:M,cls:'n'})});
+ Object.entries(tp).forEach(([kk,[x,y]])=>{z+=dot(x,y,kk==='W'&&k>0?V:K,5)});
+ z+=T(640,126,'N',{a:'middle',w:700})+T(640,388,'S',{a:'middle',w:700})+T(511,255,'W',{a:'end',w:700})+T(768,255,'E',{w:700});
+ return o+F('zoom',z);
+}
+
+function inv(x,y,d){const e=x+d*28;return `<polygon points="${x},${y-14} ${x},${y+14} ${e},${y}" fill="${BG}" stroke="${K}" stroke-width="1.5"/><circle cx="${x+d*32}" cy="${y}" r="4" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`}
+function sSw(t,k){
+ const bit=k===0?0:1,a=Math.floor(t)%2,bv=bit&&a;let ps='',sr='';
+ ps+=T(230,60,'Pass transistor',{a:'middle',s:15,w:700});
+ ps+=W([[40,150],[190,150],[190,176]],wc(a),3)+W([[420,150],[270,150],[270,176]],bit?wc(bv):G,3);
+ ps+=T(40,138,`wire A = ${a}`,{s:14,w:700,f:tc(a)})+T(420,138,bit?`wire B = ${bv}`:'wire B: cut off',{s:14,w:700,a:'end',f:bit?wc(bv):M});
+ ps+=W([[180,179],[280,179]],bit?V:K,4)+W([[180,193],[280,193]],bit?B:K,3);
+ ps+=T(296,198,bit?'ON':'OFF',{s:16,w:700,f:bit?V:M});
+ const gc=bit?B:K;
+ sr+=W([[230,193],[230,256],[290,256],[290,290]],gc,2.2);
+ sr+=box(150,266,170,110,{f:P,rx:8})+T(235,262,'',{});
+ sr+=W([[231,290],[290,290],[290,350],[267,350]],bit?B:K,2)+W([[229,350],[176,350],[176,290],[195,290]],bit?K:B,2);
+ sr+=inv(195,290,1)+inv(265,350,-1);
+ sr+=dot(290,290,gc,4)+T(300,318,`stores ${bit}`,{s:13,w:700,f:B});
+ sr+=W([[60,322],[176,322]],M,1.6,'stroke-dasharray="4 3"')+dot(176,322,M,3)+T(60,312,'written at config',{s:12,f:M});
+ sr+=cell(186,394,90,32,bit,{fs:15})+T(231,446,'SRAM config bit',{a:'middle',s:13,f:M});
+ let o=F('pass',ps)+F('sram',sr)+W([[460,40],[460,450]],G,1.5);
+ const sel=Math.floor(t/1.5)%4,rate=[1,2,.5,1.5],vals=rate.map((r,i)=>(Math.floor(t*r)+i)%2);
+ let m=T(630,60,'Routing mux (newer chips)',{a:'middle',s:15,w:700});
+ const ys=[110,150,190,230];
+ ys.forEach((y,i)=>{m+=W([[490,y],[580,y]],i===sel?wc(vals[i]):G,i===sel?3:2)+T(486,y+4,`w${i}`,{a:'end',s:12,f:M})});
+ m+=`<polygon points="580,90 620,110 620,230 580,250" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[582,ys[sel]],[618,170]],wc(vals[sel]),2.5);
+ m+=W([[620,170],[650,170]],wc(vals[sel]),3)+`<polygon points="650,154 650,186 678,170" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[678,170],[780,170]],wc(vals[sel]),3)+T(780,160,'output wire',{a:'end',s:12,f:M});
+ m+=T(664,206,'buffer',{a:'middle',s:12,f:M});
+ m+=W([[589,247],[589,280]],B,1.6)+W([[611,236],[611,280]],B,1.6);
+ m+=cell(578,280,22,20,sel>>1,{fs:12})+cell(600,280,22,20,sel&1,{fs:12});
+ m+=T(600,322,`config bits ${sel>>1}${sel&1} → pick w${sel}`,{a:'middle',s:14,w:700,f:B});
+ return o+F('mux',m);
+}
+
+/* configuration chain */
+const CHAIN=[];
+for(let k=0;k<8;k++)CHAIN.push([198,79+k*34]);
+for(let k=7;k>=0;k--)CHAIN.push([318,79+k*34]);
+CHAIN.push([438,163],[438,249]);
+const SWORD=['SW','WE','WN','NS','NE','ES'],SWP={NE:[660,160],ES:[660,240],SW:[580,240],WN:[580,160],WE:[580,200],NS:[620,160]};
+SWORD.forEach(id=>CHAIN.push(SWP[id]));
+const CAR=MAJ;
+const CFG=[...XOR,...CAR.slice().reverse(),0,0,1,0,1,0,0,0];
+const STREAM=CFG.slice().reverse();
+function sCfg(t){
+ const n=Math.min(24,Math.floor(t/.4)),done=n>=24;let o='';
+ o+=box(30,186,92,44,{f:BG,rx:6})+T(76,213,'config port',{a:'middle',s:12,w:600});
+ o+=W([[56,404],[56,230]],K,2)+W([[122,208],[160,208],[160,79],[180,79]],K,1.5);
+ o+=W(CHAIN,M,1.3,'stroke-dasharray="3 4"');
+ const g=(x,y,w,h,l,m)=>box(x,y,w,h,{f:done?CT:P,s:done?B:M,rx:8})+T(x+w/2,y-8,l,{a:'middle',s:13,w:600})+(done&&m?T(x+w/2,y+h+20,m,{a:'middle',s:13,w:700,f:B}):'');
+ o+=g(172,62,52,280,'LUT A bits','= Sum')+g(292,62,52,280,'LUT B bits','= Cout')+g(410,140,56,132,'mux bits','= skip FF');
+ o+=g(538,118,164,164,'switch bits','= W→N, W→S');
+ const tp={N:[620,128],E:[692,200],S:[620,272],W:[548,200]};
+ [['N','E'],['E','S'],['S','W'],['W','N'],['W','E'],['N','S']].forEach(([a,b])=>o+=W([tp[a],tp[b]],G,1.5));
+ CHAIN.forEach(([x,y],j)=>{const v=j<n?STREAM[n-1-j]:null;o+=cell(x-18,y-12,36,24,v,{hi:j===0&&!done&&n>0,fs:13})});
+ o+=T(40,394,'bitstream: one bit enters per config clock',{s:13,f:M,w:600});
+ for(let i=0;i<24;i++){o+=cell(44+i*30,404,26,24,STREAM[i],{fs:12,hi:i===n&&!done,op:i<n?.3:1})}
+ o+=T(400,30,done?'Done: every cell holds its bit':`Loaded ${n} of 24 bits`,{a:'middle',s:16,w:700,f:done?B:K});
+ return o;
+}
+
+function sAdder(t){
+ const i=st.manual?st.fa:Math.floor(t/3)%8,ins=bits3(i),sum=XOR[i],cy=CAR[i];let o='',sb='',pd='';
+ const yin=[180,240,300],xs=[150,180,210],nm=['A','B','Cin'];
+ sb+=box(120,60,120,330,{f:'none',s:M,rx:10,x:'stroke-dasharray="5 5"'})+T(180,52,'switch box',{a:'middle',s:13,f:M,w:600});
+ ins.forEach((v,j)=>{const c=wc(v),ya=90+30*j,yb=300+30*j;sb+=W([[xs[j],ya],[xs[j],yb]],c,2.2)+W([[xs[j],ya],[280,ya]],c,2.2)+W([[xs[j],yb],[280,yb]],c,2.2);pd+=W([[62,yin[j]],[xs[j],yin[j]]],c,2.5)});
+ ins.forEach((v,j)=>[yin[j],90+30*j,300+30*j].forEach(y=>sb+=`<rect x="${xs[j]-5}" y="${y-5}" width="10" height="10" rx="2" fill="${B}"/>`));
+ ins.forEach((v,j)=>pd+=pad(28,yin[j],nm[j],v,'fa:'+j));
+ o+=F('sb',sb)+F('pads',pd);
+ o+=slice(280,{iA:ins,iB:ins,bA:XOR,bB:CAR,qA:0,qB:0,mA:0,mB:0,clk:null,clkY0:430,hops:[338,282],outX:740,ffFade:true,nA:'LUT A = Sum',nB:'LUT B = Cout'});
+ o+=F('outA',pad(740,133,'Sum',sum))+F('outB',pad(740,343,'Cout',cy));
+ o+=F('read',T(36,460,`${ins[0]} + ${ins[1]} + ${ins[2]} = ${ins[0]+ins[1]+ins[2]}  →  Cout ${cy}, Sum ${sum}`,{s:17,w:700}));
+ o+=st.manual?`<g data-act="fa:auto" class="hit">${box(600,440,170,32,{rx:16,f:BG,s:K})}${T(685,461,'Resume auto-cycle',{a:'middle',s:13,w:600,cls:'n'})}</g>`:T(770,460,'Click A, B or Cin',{a:'end',s:13,f:M});
+ return o;
+}
+
+function sCount(t){
+ const tk=3,n=Math.floor(t/tk),ph=(t%tk)/tk,clk=ph<.5?1:0,fl=ph<.2?1-ph/.2:0,c=n%4,q0=c&1,q1=(c>>1)&1;
+ const bA=[1,0,1,0,1,0,1,0],bB=[0,1,1,0,0,1,1,0];let o='';
+ o+=F('sb',box(88,60,74,330,{f:'none',s:M,rx:10,x:'stroke-dasharray="5 5"'})+T(125,52,'switch box',{a:'middle',s:13,f:M,w:600})+[[110,90],[110,300],[140,330]].map(([x,y])=>`<rect x="${x-5}" y="${y-5}" width="10" height="10" rx="2" fill="${B}"/>`).join(''));
+ o+=F('fb0',W([[650,133],[650,22],[110,22],[110,300],[200,300]],wc(q0),2.5)+W([[110,90],[200,90]],wc(q0),2.5)+dot(650,133,wc(q0),4.5)+T(300,16,`Q0 = ${q0} goes back to the LUTs`,{s:12,w:600,f:tc(q0)}));
+ o+=F('fb1',W([[680,343],[680,460],[140,460],[140,330],[200,330]],wc(q1),2.5)+dot(680,343,wc(q1),4.5)+T(470,476,`Q1 = ${q1} goes back`,{s:12,w:600,f:tc(q1)}));
+ o+=F('un',[120,150,360].map(y=>W([[178,y],[200,y]],G,1.8)+T(172,y+4,'0',{a:'end',s:11,f:M})).join(''));
+ o+=slice(200,{iA:[q0,0,0],iB:[q0,q1,0],bA,bB,qA:q0,qB:q1,mA:1,mB:1,fA:fl,fB:fl,clk,clkY0:478,hops:[460,338,282],outX:730,unA:[0,1,1],unB:[0,0,1],nA:'LUT A: next Q0 = not Q0',nB:'LUT B: next Q1 = Q0 xor Q1'});
+ o+=F('outA',pad(730,133,'Q0',q0))+F('outB',pad(730,343,'Q1',q1));
+ o+=F('clk',T(372,474,`clk ${clk}`,{s:12,w:600,f:tc(clk)}));
+ o+=F('read',T(790,418,`count = ${c}`,{a:'end',s:22,w:700})+T(790,442,`Q1 Q0 = ${q1}${q0}`,{a:'end',s:14,f:M,w:600}));
+ return o;
+}
+
+/* steps: [caption, focus groups or '*']; each step lasts d seconds */
+const S=[
+ {n:'The chip',d:4,f:sChip,i:'Nothing is wired at the factory; the bits you load decide the circuit.',s:[
+  ['The whole chip from above; the orange path is one signal from a pin into a block.','*'],
+  ['Logic blocks do the computing with LUTs and flip-flops.','*'],
+  ['Routing channels are bundles of wires between the blocks.','*'],
+  ['Switch boxes sit where channels cross and choose which wires connect.','*'],
+  ['I/O pads connect the fabric to the chip\'s pins.','*']]},
+ {n:'Lookup table (LUT)',d:6,f:sLut,i:'A LUT is a tiny memory: the inputs are the address, the stored bit is the output.',s:[
+  ['Eight memory cells hold one bit each, the truth table on the right.',['cells','table']],
+  ['Inputs i2 i1 i0 form an address from 0 to 7 that picks one cell.',['in','cells','table']],
+  ['A tree of 2-to-1 muxes carries the picked bit to the output.',['in','cells','tree','out']],
+  ['Click any cell to change it: any 3-input function fits in 8 bits.','*']]},
+ {n:'Slice',d:8,f:sSlice,i:'Each LUT is paired with a flip-flop and a mux that picks which one drives the output.',s:[
+  ['LUT outputs follow their inputs at once; the inputs change every 2 seconds.',['inA','inB','lutA','lutB','dA','dB']],
+  ['A flip-flop copies its input only on the rising clock edge, then holds it.',['dA','dB','ffA','ffB','clk']],
+  ['Top lane: mux bit 1 takes the flip-flop, a registered output.',['dA','ffA','qA','muxA','outA','clk']],
+  ['Bottom lane: mux bit 0 skips the flip-flop, so the output follows the LUT.',['dB','byB','muxB','outB']]]},
+ {n:'Switch box',d:5,f:sSB,i:'Where channels cross, a switch box joins a wire to a wire on another side.',s:[
+  ['Three wires arrive on each side, and every switch is off.','*'],
+  ['One switch on: the signal from the west turns north.','*'],
+  ['Change that switch\'s bit and the signal goes straight east.','*'],
+  ['Two switches on: one signal splits north and south.','*']]},
+ {n:'Inside a switch',d:6,f:sSw,i:'Each switch is one transistor, controlled by one bit of memory.',s:[
+  ['Bit 0: the transistor is off, so wire B is cut off.',['pass','sram']],
+  ['Bit 1: the transistor is on, so wire A drives wire B.',['pass','sram']],
+  ['The bit lives in an SRAM cell, two inverters holding each other\'s value.',['sram']],
+  ['Newer chips use a mux: config bits pick one wire and a buffer drives it.',['mux']]]},
+ {n:'Configuration',d:5,f:sCfg,i:'At power-up a bitstream fills every LUT, mux and switch bit.',s:[
+  ['The bitstream enters the config port one bit per clock.','*'],
+  ['Each cell passes its bit to the next until every cell is full.','*'],
+  ['Done: these exact bits build the adder in Example 1.','*'],
+  ['SRAM forgets at power-off, so the bitstream reloads at every start-up.','*']]},
+ {n:'Example 1: full adder',d:6,f:sAdder,i:'Two LUTs add three bits: LUT A makes Sum, LUT B makes Cout.',s:[
+  ['A, B and Cin arrive on three pins.',['pads']],
+  ['The switch box copies each input to both LUTs.',['pads','sb']],
+  ['LUT A holds Sum: 1 when an odd number of inputs are 1.',['sb','lutA','dA','byA','muxA','outA']],
+  ['LUT B holds Cout: 1 when two or more inputs are 1.',['sb','lutB','dB','byB','muxB','outB']],
+  ['The whole adder, flip-flops skipped; click A, B or Cin to try it.','*']]},
+ {n:'Example 2: 2-bit counter',d:7.2,f:sCount,i:'The flip-flops hold the count and feed it back to the LUTs: 0, 1, 2, 3, repeat.',s:[
+  ['Flip-flops Q0 and Q1 store the count and update on every clock tick.',['ffA','ffB','qA','qB','clk','outA','outB','read']],
+  ['LUT A computes next Q0 = not Q0, so Q0 flips every tick.',['lutA','dA','ffA','un']],
+  ['LUT B computes next Q1 = Q0 xor Q1, so Q1 flips when Q0 is 1.',['lutB','dB','ffB','un']],
+  ['The switch box routes Q0 and Q1 back into the LUTs; that loop makes it count.',['fb0','fb1','sb','qA','qB']],
+  ['All together: the count goes 0, 1, 2, 3, 0 …','*']]}
+];
+S.forEach(s=>s.dur=s.d*s.s.length);
+
+/* One clock t drives every frame, so any click (tab, dot, Back/Next, cell) just sets t
+   and the next frame redraws from state: nothing older can finish late. */
+let cur=0,t=0,playing=!DD.reduceMotion,last=0,acc=1,dirty=true,lastKey='';
+const $=id=>document.getElementById(id);
+const chips=$('chips'),dots=$('dots'),prog=$('prog'),playB=$('play');
+chips.innerHTML=S.map((s,i)=>`<button class="btn" type="button" id="sc${i}" data-i="${i}"><b>${i+1}</b>${s.n}</button>`).join('');
+const stepOf=()=>Math.min(S[cur].s.length-1,Math.floor(t/S[cur].d));
+function setScene(i,atEnd){cur=(i+S.length)%S.length;const s=S[cur];t=atEnd?(s.s.length-1)*s.d+.001:0;st.manual=false;lastKey='';
+ $('sno').textContent=`Scene ${cur+1} of ${S.length}`;$('sname').textContent=s.n;$('sintro').textContent=s.i;
+ dots.innerHTML=s.s.map((x,j)=>`<button class="bit" type="button" data-j="${j}" aria-label="Step ${j+1}">${j+1}</button>`).join('');
+ chips.querySelectorAll('button').forEach((b,j)=>{b.classList.toggle('cur',j===cur);b.setAttribute('aria-current',j===cur?'true':'false')});
+ dirty=true}
+function goStep(j){const s=S[cur];if(j<0){if(cur>0)setScene(cur-1,true);return}if(j>=s.s.length){setScene(cur+1);return}t=j*s.d+.001;dirty=true}
+function render(){const s=S[cur],k=stepOf();stepT=t-k*s.d;
+ try{svg.innerHTML=s.f(t,k)}catch(e){console.error(e)}
+ const fo=s.s[k][1];
+ if(fo!=='*')svg.querySelectorAll('[data-f]').forEach(g=>{if(!fo.includes(g.dataset.f))g.setAttribute('opacity','.12')});
+ prog.style.width=Math.min(100,(t-k*s.d)/s.d*100).toFixed(1)+'%';
+ const key=cur+':'+k;if(key!==lastKey){lastKey=key;$('stepno').textContent=`Step ${k+1} of ${s.s.length}`;$('cap').textContent=s.s[k][0];
+  dots.querySelectorAll('button').forEach((b,j)=>{b.classList.toggle('on',j===k);b.setAttribute('aria-current',j===k?'true':'false')})}}
+function frame(ts){const dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;
+ if(playing){t+=dt;if(t>=S[cur].dur){if(cur<S.length-1)setScene(cur+1);else t=0}}
+ acc+=dt;if(dirty||(playing&&acc>=1/30)){render();acc=0;dirty=false}
+ requestAnimationFrame(frame)}
+function setPlay(p){playing=p;playB.textContent=p?'Pause ⏸':'Play ⏵';dirty=true}
+const now=()=>{render();dirty=false};   /* redraw at once on every user action */
+chips.addEventListener('click',e=>{const b=e.target.closest('button');if(b){setScene(+b.dataset.i);now()}});
+dots.addEventListener('click',e=>{const b=e.target.closest('button');if(b){goStep(+b.dataset.j);now()}});
+$('prev').onclick=()=>{goStep(stepOf()-1);now()};
+$('next').onclick=()=>{goStep(stepOf()+1);now()};
+playB.onclick=()=>setPlay(!playing);
+svg.addEventListener('click',e=>{const g=e.target.closest('[data-act]');if(!g)return;const[a,v]=g.dataset.act.split(':');
+ if(a==='lut'){st.lut[+v]^=1}
+ if(a==='fa'){if(v==='auto')st.manual=false;else{if(!st.manual){st.fa=Math.floor(t/3)%8;st.manual=true}st.fa^=1<<+v}}
+ now()});
+document.addEventListener('keydown',e=>{const tg=e.target.closest?e.target:document.body;if(tg.closest('input,textarea,select'))return;
+ if(e.key==='ArrowRight'){goStep(stepOf()+1);now();e.preventDefault()}else if(e.key==='ArrowLeft'){goStep(stepOf()-1);now();e.preventDefault()}else if(e.key===' '&&!tg.closest('button')){setPlay(!playing);e.preventDefault()}});
+/* test hook: ?scene=N&step=M opens that step paused */
+try{const q=new URLSearchParams(location.search),sc=q.get('scene');if(sc){setScene(+sc-1);playing=false;goStep(+(q.get('step')||1)-1);if(q.get('t'))t+=+q.get('t');}}catch(e){}
+if(!document.getElementById('sno').textContent)setScene(0);
+setPlay(playing);requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

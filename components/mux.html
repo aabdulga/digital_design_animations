@@ -13,7 +13,7 @@
     <a class="backlink" href="../index.html#mux">← All components</a>
     <p class="kicker">Combinational</p>
     <h1>4-to-1 Multiplexer</h1>
-    <p>A multiplexer is a data selector. The two select lines S1 S0 form a binary number that picks one of the four data inputs and passes it to the output Y. Inside, each AND gate is enabled by exactly one select combination, and an OR gate collects the result.</p>
+    <p>A multiplexer is a data selector. The select lines S1 S0 pick one of four inputs and pass it to Y.</p>
   </header>
 
   <section class="panel blockview">
@@ -24,10 +24,9 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>Think of a rotary switch. The select number S1 S0 turns the switch to one input, and that input's value appears on Y. The other inputs are ignored.</p>
+      <p>Like a rotary switch: S1 S0 turns it to one input, and that input appears on Y.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>Flip any input here or in the gate-level circuit below; both views share the same signals.</p>
     </div>
   </section>
 
@@ -74,9 +73,9 @@
   </div>
 
   <section class="notes">
-    <div><h3>The equation</h3><p><code>Y = S1'S0'·I0 + S1'S0·I1 + S1S0'·I2 + S1S0·I3</code>. Each product term is one AND gate; the sum is the OR gate.</p></div>
-    <div><h3>Only one gate is enabled</h3><p>For any select value, exactly one AND gate sees two 1s on its select inputs (outlined in teal). The other three output 0 no matter what their data input is.</p></div>
-    <div><h3>Scaling up</h3><p>A 2<sup>n</sup>-to-1 mux needs n select lines. An 8-to-1 mux has 8 four-input AND gates and an 8-input OR gate, or can be built from smaller muxes in a tree.</p></div>
+    <div><h3>The equation</h3><p><code>Y = S1'S0'·I0 + S1'S0·I1 + S1S0'·I2 + S1S0·I3</code>. Each product is one AND gate; the sum is the OR gate.</p></div>
+    <div><h3>Only one gate is enabled</h3><p>For each select value, exactly one AND gate (outlined in teal) is enabled. The other three output 0.</p></div>
+    <div><h3>Scaling up</h3><p>A 2<sup>n</sup>-to-1 mux needs n select lines. Bigger muxes can also be built as a tree of smaller ones.</p></div>
   </section>
 </main>
 

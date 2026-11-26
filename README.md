@@ -9,9 +9,12 @@ No build step and no dependencies. It works straight from the file system or fro
 | Group | Page |
 |---|---|
 | Foundations | MOS Transistors, CMOS Logic Gates |
-| Combinational | Multiplexer, Decoder, Priority Encoder, Half & Full Adder, Ripple-Carry Adder |
+| Combinational | Multiplexer, Decoder, Priority Encoder, Half & Full Adder, Ripple-Carry Adder, Magnitude Comparator, Array Multiplier, FA Array Multiplier |
 | Sequential | SR Latch, Load/Clear Register, Shift Register, Up Counter |
-| State Machines | Traffic Light FSM |
+| Datapath | 8-bit ALU |
+| State Machines | Traffic Light FSM, Traffic FSM: Gates |
+| Programmable Logic | Inside an FPGA |
+| Processor | A Tiny CPU |
 
 ## Layout
 

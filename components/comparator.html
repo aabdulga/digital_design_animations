@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Magnitude Comparator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* the column the comparison is looking at, and the verdict written under each column */
+  .sch .scan { fill: var(--ctrl-soft); stroke: var(--ctrl); stroke-width: 1.5; transition: transform .3s, opacity .2s; }
+  .sch .verdict { font-size: 16px; font-weight: 600; }
+  .sch .verdict.eq { fill: var(--ctrl); }
+  .sch .verdict.ne { fill: var(--hi); }
+  .sch .verdict.skip { fill: var(--muted); font-weight: 400; }
+  .sch .bubble.inp { fill: var(--gate); }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#comparator">← All components</a>
+    <p class="kicker">Combinational</p>
+    <h1>3-bit Magnitude Comparator</h1>
+    <p>A comparator takes two unsigned numbers A and B and lights one of EQ, GT or LT. The first bit from the top where they differ decides.</p>
+  </header>
+
+  <section class="panel blockview">
+    <div>
+      <h2>Block view</h2>
+      <svg id="blk" class="sch" viewBox="0 0 560 260" width="560" height="260" role="img"
+           aria-label="A comparator block CMP: 3-bit buses A and B enter from the left, outputs EQ, GT and LT leave on the right. Beside it, A and B written as columns of bits 2, 1, 0, with a marker that moves from bit 2 to bit 0 until it finds a column where the bits differ."></svg>
+    </div>
+    <div class="say">
+      <h2>What it does</h2>
+      <p>Start at bit 2 and move right while the bits match. At the first difference, the number with the 1 is larger.</p>
+      <div class="fn" id="bfn"></div>
+      <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
+    </div>
+  </section>
+
+  <div class="top">
+    <section class="panel scroll">
+      <h2>Gate-level circuit</h2>
+      <svg id="sch" class="sch" viewBox="0 0 790 450" width="790" height="450" role="img"
+           aria-label="Three XNOR gates compare A2 with B2, A1 with B1 and A0 with B0, giving equality signals E2, E1 and E0. A three-input AND of E2, E1 and E0 gives EQ. Three AND gates give the greater-than terms A2 and not B2; E2 and A1 and not B1; E2 and E1 and A0 and not B0. An OR of the three terms gives GT. An AND with both inputs inverted, a NOR, of EQ and GT gives LT."></svg>
+      <div class="legend">
+        <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>data at 1</span><span><i class="ctrl"></i>equality Eᵢ at 1</span>
+        <span>Dashes mark the deciding path.</span><span>Click any input square to flip it.</span>
+      </div>
+    </section>
+
+    <section class="panel ctl">
+      <h2>Inputs</h2>
+      <div class="row"><span class="lab">A</span>
+        <button class="bit" id="a2"><small>A2</small><span class="v">0</span></button>
+        <button class="bit" id="a1"><small>A1</small><span class="v">0</span></button>
+        <button class="bit" id="a0"><small>A0</small><span class="v">0</span></button>
+      </div>
+      <div class="row"><span class="lab">B</span>
+        <button class="bit" id="b2"><small>B2</small><span class="v">0</span></button>
+        <button class="bit" id="b1"><small>B1</small><span class="v">0</span></button>
+        <button class="bit" id="b0"><small>B0</small><span class="v">0</span></button>
+      </div>
+      <div class="fn" id="fn"></div>
+      <div class="row">
+        <button class="btn primary" id="rnd">Random pair ⏵</button>
+        <button class="btn" id="swap">Swap A ↔ B</button>
+      </div>
+      <h2 style="margin-top:6px">Outputs</h2>
+      <table class="tt" id="tout">
+        <thead><tr><th>Condition</th><th class="sep">EQ</th><th>GT</th><th>LT</th></tr></thead>
+        <tbody>
+          <tr data-k="eq"><td>A = B</td><td class="sep">1</td><td>0</td><td>0</td></tr>
+          <tr data-k="gt"><td>A &gt; B</td><td class="sep">0</td><td>1</td><td>0</td></tr>
+          <tr data-k="lt"><td>A &lt; B</td><td class="sep">0</td><td>0</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <h2 style="margin-top:6px">Which bit decides</h2>
+      <table class="tt" id="tdec">
+        <thead><tr><th>Equal</th><th class="sep">Differs</th><th class="sep">GT term</th></tr></thead>
+        <tbody>
+          <tr data-k="2"><td>none</td><td class="sep">bit 2</td><td class="sep">A2·B̄2</td></tr>
+          <tr data-k="1"><td>E2</td><td class="sep">bit 1</td><td class="sep">E2·A1·B̄1</td></tr>
+          <tr data-k="0"><td>E2 E1</td><td class="sep">bit 0</td><td class="sep">E2·E1·A0·B̄0</td></tr>
+          <tr data-k="-1"><td>E2 E1 E0</td><td class="sep">none</td><td class="sep">EQ = 1</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="notes">
+    <div><h3>Equal bits: XNOR</h3><p><code>Eᵢ = (Aᵢ⊕Bᵢ)′</code> is 1 when the bits match, so <code>EQ = E2·E1·E0</code>.</p></div>
+    <div><h3>Greater: priority from the MSB</h3><p>Bit i wins for A if <code>Aᵢ = 1</code>, <code>Bᵢ = 0</code> and all higher bits match: <code>GT = A2B̄2 + E2·A1B̄1 + E2E1·A0B̄0</code>.</p></div>
+    <div><h3>Less: whatever is left</h3><p>Exactly one output is 1, so <code>LT = (EQ + GT)′</code>, a NOR. A 4-bit version adds one XNOR and a fourth GT term.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var A = 5, B = 3;                               /* the two 3-bit numbers */
+  function bit(v, i) { return (v >> i) & 1; }
+  function compute(a, b) {
+    var v = { E: [], G: [] }, i;
+    for (i = 0; i < 3; i++) v.E[i] = 1 - (bit(a, i) ^ bit(b, i));
+    v.G[2] = bit(a, 2) & (1 - bit(b, 2));
+    v.G[1] = v.E[2] & bit(a, 1) & (1 - bit(b, 1));
+    v.G[0] = v.E[2] & v.E[1] & bit(a, 0) & (1 - bit(b, 0));
+    v.EQ = v.E[2] & v.E[1] & v.E[0];
+    v.GT = v.G[2] | v.G[1] | v.G[0];
+    v.LT = 1 - (v.EQ | v.GT);
+    v.d = -1;                                     /* the highest bit where A and B differ */
+    for (i = 2; i >= 0; i--) if (!v.E[i]) { v.d = i; break; }
+    v.res = v.EQ ? 'eq' : v.GT ? 'gt' : 'lt';
+    return v;
+  }
+  var SYM = { eq: '=', gt: '>', lt: '<' };
+  function setA(v) { A = v & 7; render(); }
+  function setB(v) { B = v & 7; render(); }
+  function setBitA(i, x) { setA(x ? A | (1 << i) : A & ~(1 << i)); }
+  function setBitB(i, x) { setB(x ? B | (1 << i) : B & ~(1 << i)); }
+
+  /* ================= gate-level circuit ================= */
+  var svg = document.getElementById('sch');
+  var W = {};                                     /* signal name -> wires/dots to colour */
+  function reg(name, e) { (W[name] = W[name] || []).push(e); return e; }
+  function wire(name, pts, ctrl) { return reg(name, DD.wire(svg, pts, ctrl ? 'ctrl' : '')); }
+  function dot(name, x, y, ctrl) { return reg(name, DD.dot(svg, x, y, ctrl ? 'ctrl' : '')); }
+  /* an inverting bubble on a gate input; the wire stops at its left edge */
+  function inBubble(p) { DD.el('circle', { cx: p[0] - 4.5, cy: p[1], r: 4.5, 'class': 'bubble inp' }, svg); return [p[0] - 9, p[1]]; }
+
+  var ROW = { 2: 40, 1: 120, 0: 200 };            /* y of the Ai pin; Bi sits 28 below */
+  var TAP = { A2: 100, B2: 116, A1: 132, B1: 148, A0: 164, B0: 180 };   /* x of each input's branch down to the GT terms */
+
+  /* gates, drawn first so they sit under nothing */
+  var X = {};
+  [2, 1, 0].forEach(function (i) { X[i] = DD.gate(svg, 'xnor', 250, ROW[i] - 10, { h: 48, w: 60, cls: 'ctrl' }); });
+  /* the input edge of an XNOR at height y (its back is a curve): see DD.gate */
+  function xIn(i, y) { var t = (y - (ROW[i] - 10)) / 48; return +(250 + 0.5 * 44 * t * (1 - t)).toFixed(1); }
+  var gEQ = DD.gate(svg, 'and', 430, 110, { n: 3, h: 48, w: 56 });     /* ins 122 134 146, out 486,134 */
+  var gG = {
+    2: DD.gate(svg, 'and', 430, 270, { n: 2, h: 42, w: 56 }),          /* ins 284 298, out 291 */
+    1: DD.gate(svg, 'and', 430, 320, { n: 3, h: 48, w: 56 }),          /* ins 332 344 356, out 344 */
+    0: DD.gate(svg, 'and', 430, 380, { n: 4, h: 60, w: 56 })           /* ins 392 404 416 428, out 410 */
+  };
+  var gGT = DD.gate(svg, 'or', 560, 320, { n: 3, h: 48, w: 56 });       /* ins 332 344 356, out 616,344 */
+  var gLT = DD.gate(svg, 'and', 660, 210, { n: 2, h: 42, w: 50 });      /* ins 224 238, out 710,231 */
+
+  /* frames naming the three parts, as on the slide */
+  DD.text(svg, 250, 14, 'one-bit equal (XNOR)', 'lbl name', 'start');
+  DD.text(svg, 430, 262, 'greater-than terms', 'lbl name', 'start');
+
+  /* inputs -> XNORs, and each input's branch down to its GT term */
+  var gtIn = {
+    A2: gG[2].ins[0], B2: gG[2].ins[1],
+    A1: gG[1].ins[1], B1: gG[1].ins[2],
+    A0: gG[0].ins[2], B0: gG[0].ins[3]
+  };
+  [2, 1, 0].forEach(function (i) {
+    var ya = ROW[i], yb = ya + 28, na = 'A' + i, nb = 'B' + i;
+    wire(na, [[70, ya], [xIn(i, ya), ya]]);
+    wire(nb, [[70, yb], [xIn(i, yb), yb]]);
+    wire(na, [[TAP[na], ya], [TAP[na], gtIn[na][1]], gtIn[na]]); dot(na, TAP[na], ya);
+    var end = inBubble(gtIn[nb]);
+    wire(nb, [[TAP[nb], yb], [TAP[nb], end[1]], end]); dot(nb, TAP[nb], yb);
+  });
+
+  /* equality signals E2 E1 E0 -> EQ, and E2 E1 down to the lower GT terms */
+  wire('E2', [X[2].out, [400, 54], [400, 122], gEQ.ins[0]], 1);
+  wire('E1', [X[1].out, gEQ.ins[1]], 1);
+  wire('E0', [X[0].out, [400, 214], [400, 146], gEQ.ins[2]], 1);
+  wire('E2', [[360, 54], [360, 392], gG[0].ins[0]], 1); dot('E2', 360, 54, 1);
+  wire('E2', [[360, 332], gG[1].ins[0]], 1); dot('E2', 360, 332, 1);
+  wire('E1', [[376, 134], [376, 404], gG[0].ins[1]], 1); dot('E1', 376, 134, 1);
+
+  /* GT terms -> OR */
+  wire('G2', [gG[2].out, [536, 291], [536, 332], gGT.ins[0]]);
+  wire('G1', [gG[1].out, gGT.ins[1]]);
+  wire('G0', [gG[0].out, [536, 410], [536, 356], gGT.ins[2]]);
+
+  /* outputs, and LT = (EQ + GT)' */
+  wire('EQ', [gEQ.out, [722, 134]]);
+  wire('GT', [gGT.out, [722, 344]]);
+  var e1 = inBubble(gLT.ins[0]), e2 = inBubble(gLT.ins[1]);
+  wire('EQ', [[610, 134], [610, 224], e1]); dot('EQ', 610, 134);
+  wire('GT', [[636, 344], [636, 238], e2]); dot('GT', 636, 344);
+  wire('LT', [gLT.out, [722, 231]]);
+  var led = { EQ: DD.led(svg, 736, 134, 12, 'EQ'), GT: DD.led(svg, 736, 344, 12, 'GT'), LT: DD.led(svg, 736, 231, 12, 'LT') };
+
+  /* value tags on the internal signals */
+  var tag = { E: {}, G: {} };
+  [2, 1, 0].forEach(function (i) {
+    tag.E[i] = DD.text(svg, 314, X[i].out[1] - 7, '', 'lbl val', 'start');
+    tag.G[i] = DD.text(svg, 490, gG[i].out[1] - 7, '', 'lbl val', 'start');
+  });
+
+  /* input pins */
+  var pin = {};
+  [2, 1, 0].forEach(function (i) {
+    pin['A' + i] = DD.pin(svg, 70, ROW[i], 'A' + i, { onToggle: function (v) { setBitA(i, v); } });
+    pin['B' + i] = DD.pin(svg, 70, ROW[i] + 28, 'B' + i, { onToggle: function (v) { setBitB(i, v); } });
+  });
+
+  /* the wires on the path that decides the answer */
+  function decidingPath(v) {
+    var p = [], i;
+    for (i = 2; i > v.d; i--) p.push('E' + i);
+    if (v.res === 'eq') p.push('EQ');
+    else if (v.res === 'gt') p.push('G' + v.d, 'GT');
+    else p.push('E' + v.d, 'LT');
+    return p;
+  }
+
+  /* ================= HTML controls ================= */
+  var btnA = {}, btnB = {};
+  [2, 1, 0].forEach(function (i) {
+    btnA[i] = DD.bitButton(document.getElementById('a' + i), function () { return bit(A, i); }, function (x) { setBitA(i, x); });
+    btnB[i] = DD.bitButton(document.getElementById('b' + i), function () { return bit(B, i); }, function (x) { setBitB(i, x); });
+  });
+  document.getElementById('swap').addEventListener('click', function () { var t = A; A = B; B = t; render(); });
+  document.getElementById('rnd').addEventListener('click', function () {
+    var a, b;
+    do { a = Math.floor(Math.random() * 8); b = Math.floor(Math.random() * 8); }
+    while (a === A && b === B);
+    A = a; B = b; render();
+  });
+  var tout = document.getElementById('tout'), tdec = document.getElementById('tdec');
+
+  /* ================= block view ================= */
+  var blk = document.getElementById('blk');
+  var bBox = DD.block(blk, 160, 50, 120, 170);
+  DD.text(blk, 220, 132, 'CMP', 'sym-name');
+  DD.text(blk, 220, 150, '3-bit', 'lbl small');
+  DD.text(blk, 168, 104, 'A', 'port', 'start'); DD.text(blk, 168, 184, 'B', 'port', 'start');
+  var OUTY = { EQ: 90, GT: 135, LT: 180 };
+  var bW = {
+    A: DD.wire(blk, [[108, 100], [160, 100]], 'bus'),
+    B: DD.wire(blk, [[108, 180], [160, 180]], 'bus')
+  };
+  DD.slash(blk, 134, 100, 3); DD.slash(blk, 134, 180, 3);
+  var bLed = {};
+  ['EQ', 'GT', 'LT'].forEach(function (n) {
+    DD.text(blk, 274, OUTY[n] + 4, n, 'port', 'end');
+    bW[n] = DD.wire(blk, [[280, OUTY[n]], [330, OUTY[n]]]);
+    bLed[n] = DD.led(blk, 342, OUTY[n], 11, n);
+  });
+  var bPath = { A: 'M108,100H160', B: 'M108,180H160', EQ: 'M280,90H330', GT: 'M280,135H330', LT: 'M280,180H330' };
+  var bPin = { A: {}, B: {} };
+  [2, 1, 0].forEach(function (i) {
+    var x = 52 + (2 - i) * 28;
+    bPin.A[i] = DD.pin(blk, x, 100, 'A' + i, { side: 'top', onToggle: function (v) { setBitA(i, v); } });
+    bPin.B[i] = DD.pin(blk, x, 180, 'B' + i, { side: 'top', onToggle: function (v) { setBitB(i, v); } });
+  });
+
+  /* the comparison written out as columns of bits */
+  var COLX = { 2: 450, 1: 485, 0: 520 };
+  var scan = DD.el('rect', { x: -15, y: 66, width: 30, height: 118, rx: 6, 'class': 'scan' }, blk);
+  DD.text(blk, 418, 56, 'bit', 'lbl small', 'end');
+  DD.text(blk, 418, 94, 'A', 'lbl muted', 'end');
+  DD.text(blk, 418, 124, 'B', 'lbl muted', 'end');
+  DD.el('line', { x1: 428, y1: 138, x2: 540, y2: 138, 'class': 'wire' }, blk);
+  var col = { A: {}, B: {}, V: {} };
+  [2, 1, 0].forEach(function (i) {
+    DD.text(blk, COLX[i], 56, String(i), 'lbl small');
+    col.A[i] = DD.text(blk, COLX[i], 94, '0', 'lbl val');
+    col.B[i] = DD.text(blk, COLX[i], 124, '0', 'lbl val');
+    col.V[i] = DD.text(blk, COLX[i], 166, '', 'verdict');
+  });
+  var bRes = DD.text(blk, 485, 214, '', 'lbl title');
+  var bResSub = DD.text(blk, 485, 234, '', 'lbl small');
+
+  function placeScan(i) {
+    if (i === null) { scan.style.opacity = 0; return; }
+    scan.style.opacity = 1; scan.setAttribute('transform', 'translate(' + COLX[i] + ',0)');
+  }
+  function setVerdict(i, kind) {
+    var t = col.V[i];
+    t.textContent = kind === null ? '' : kind === 'skip' ? '·' : kind === 'eq' ? '=' : SYM[kind];
+    t.setAttribute('class', 'verdict' + (kind === null ? '' : kind === 'skip' ? ' skip' : kind === 'eq' ? ' eq' : ' ne'));
+  }
+  function showInputs(a, b) {
+    [2, 1, 0].forEach(function (i) { DD.setVal(col.A[i], bit(a, i)); DD.setVal(col.B[i], bit(b, i)); });
+  }
+  function colVerdict(a, b, i) { var x = bit(a, i), y = bit(b, i); return x === y ? 'eq' : x > y ? 'gt' : 'lt'; }
+  function showResult(a, b, v) {
+    bRes.textContent = v ? 'A ' + SYM[v.res] + ' B' : '';
+    bResSub.textContent = v ? a + ' ' + SYM[v.res] + ' ' + b + (v.d >= 0 ? ', decided at bit ' + v.d : ', every bit equal') : '';
+  }
+  function showOutputs(v) {
+    ['EQ', 'GT', 'LT'].forEach(function (n) { var on = v ? v[n] : 0; DD.setHi(bW[n], on); bLed[n].set(on); });
+  }
+  function flowAll(on) { for (var n in bW) DD.flow(bW[n], on); }
+  /* the finished picture, with no animation */
+  function showFinal(a, b, v) {
+    showInputs(a, b);
+    for (var i = 2; i >= 0; i--) setVerdict(i, i > v.d ? 'eq' : i === v.d ? colVerdict(a, b, i) : 'skip');
+    placeScan(v.d >= 0 ? v.d : null);
+    showResult(a, b, v); showOutputs(v);
+  }
+
+  function pause(ms) { return DD.sleep(DD.reduceMotion ? 0 : ms); }
+  var shown = null, gen = 0;
+  /* buses carry the numbers in, the marker scans from bit 2 down to the first difference, then the answer leaves */
+  async function animateBlock(a, b, v) {
+    var my = ++gen, i;
+    flowAll(0); bBox.hot(0); showOutputs(null); showResult(a, b, null); placeScan(null);
+    for (i = 0; i < 3; i++) setVerdict(i, null);
+    DD.flow([bW.A, bW.B], 1);
+    await Promise.all([DD.token(blk, bPath.A, { value: a, dur: 500 }), DD.token(blk, bPath.B, { value: b, dur: 500 })]);
+    if (my !== gen) return;
+    DD.flow([bW.A, bW.B], 0); showInputs(a, b); bBox.hot(1);
+    for (i = 2; i >= 0; i--) {
+      placeScan(i); X[i].flash();
+      await pause(450);
+      if (my !== gen) return;
+      var k = colVerdict(a, b, i);
+      setVerdict(i, k);
+      if (k !== 'eq') break;
+      await pause(200);
+      if (my !== gen) return;
+    }
+    for (var j = i - 1; j >= 0; j--) setVerdict(j, 'skip');
+    if (i < 0) placeScan(null);
+    showResult(a, b, v);
+    await pause(350);
+    if (my !== gen) return;
+    bBox.hot(0); DD.flow([bW.EQ, bW.GT, bW.LT], 1);
+    await Promise.all(['EQ', 'GT', 'LT'].map(function (n) { return DD.token(blk, bPath[n], { value: v[n], dur: 500 }); }));
+    if (my !== gen) return;
+    flowAll(0); showOutputs(v);
+  }
+  function renderBlock(v) {
+    [2, 1, 0].forEach(function (i) { bPin.A[i].set(bit(A, i)); bPin.B[i].set(bit(B, i)); });
+    DD.setHi(bW.A, A); DD.setHi(bW.B, B);
+    document.getElementById('bfn').textContent = 'A = ' + DD.bin(A, 3) + '₂ = ' + A + ', B = ' + DD.bin(B, 3) + '₂ = ' + B +
+      ' → ' + (v.res === 'eq' ? 'EQ' : v.res === 'gt' ? 'GT' : 'LT') + ' = 1';
+    var key = A * 8 + B;
+    if (shown === null) showFinal(A, B, v);
+    else if (key !== shown) animateBlock(A, B, v);
+    shown = key;
+  }
+  /* one example for each way the answer can be decided */
+  var EXAMPLES = [[5, 3], [2, 6], [6, 4], [5, 7], [3, 2], [6, 7], [5, 5]];
+  var bPlay = document.getElementById('bplay');
+  bPlay.addEventListener('click', async function () {
+    bPlay.disabled = true;
+    for (var i = 0; i < EXAMPLES.length; i++) {
+      A = EXAMPLES[i][0]; B = EXAMPLES[i][1]; render();
+      await DD.sleep(DD.reduceMotion ? 900 : 3600);
+    }
+    bPlay.disabled = false;
+  });
+
+  /* ================= one render for everything ================= */
+  function render() {
+    var v = compute(A, B), i, n;
+    var val = { EQ: v.EQ, GT: v.GT, LT: v.LT };
+    for (i = 0; i < 3; i++) { val['A' + i] = bit(A, i); val['B' + i] = bit(B, i); val['E' + i] = v.E[i]; val['G' + i] = v.G[i]; }
+    for (n in W) DD.setHi(W[n], val[n]);
+    var path = decidingPath(v);
+    for (n in W) DD.flow(W[n], path.indexOf(n) >= 0);
+    for (i = 0; i < 3; i++) {
+      X[i].set(v.E[i]); gG[i].set(v.G[i]);
+      DD.setVal(tag.E[i], v.E[i], 'E' + i + '='); DD.setVal(tag.G[i], v.G[i], 'G' + i + '=');
+      pin['A' + i].set(bit(A, i)); pin['B' + i].set(bit(B, i));
+      btnA[i](bit(A, i)); btnB[i](bit(B, i));
+    }
+    gEQ.set(v.EQ); gGT.set(v.GT); gLT.set(v.LT);
+    led.EQ.set(v.EQ); led.GT.set(v.GT); led.LT.set(v.LT);
+    DD.markRow(tout, v.res); DD.markRow(tdec, v.d);
+    document.getElementById('fn').textContent = 'A = ' + A + ', B = ' + B + ' → EQ GT LT = ' + v.EQ + ' ' + v.GT + ' ' + v.LT +
+      (v.d >= 0 ? ' (bit ' + v.d + ' decides)' : ' (all bits equal)');
+    renderBlock(v);
+  }
+  render();
+})();
+</script>
+</body>
+</html>

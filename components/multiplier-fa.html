@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Array Multiplier from Full Adders</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* column guides, step states and the long-hand column */
+  .sch .colg { fill: var(--bg); }
+  .sch .colh { font-family: var(--sans); font-size: 12px; fill: var(--muted); }
+  .sch .wire.pending { stroke: var(--line); stroke-dasharray: 5 4; }
+  .sch .wire.now { stroke-width: 3.5; }
+  .sch .node.pending { fill: var(--line); }
+  .sch .gate.pending { stroke: var(--line); stroke-dasharray: 4 3; }
+  .sch .gate.now { fill: var(--hi-soft); stroke-width: 2.6; }
+  .sch .fa { fill: var(--gate); stroke: var(--box); stroke-width: 1.6; }
+  .sch .fa.pending { stroke: var(--line); stroke-dasharray: 4 3; }
+  .sch .fa.now { fill: var(--hi-soft); stroke-width: 3; }
+  .sch .faname { font-family: var(--sans); font-size: 13px; font-weight: 600; fill: var(--fg); }
+  .sch .pv { font-size: 9.5px; font-weight: 600; }
+  .sch .pend { fill: var(--muted); font-weight: 400; }
+  .sch .gl { font-size: 11px; fill: var(--muted); }
+  .sch .gv { font-size: 10px; font-weight: 700; }
+  .sch .k0 { font-size: 13px; font-weight: 600; fill: var(--muted); }
+  .sch .pc { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .sch .pc.p0 { stroke: var(--wire); stroke-dasharray: none; }
+  .sch .pc.p1 { fill: var(--hi); stroke: var(--hi); stroke-dasharray: none; }
+  .sch .pc.now { stroke: var(--box); stroke-width: 4; }
+  .sch .pt { font-size: 15px; font-weight: 700; fill: var(--muted); }
+  .sch .pt.v0 { fill: var(--zero); }
+  .sch .pt.v1 { fill: #fff; }
+  .sch .pn { font-size: 14px; font-weight: 600; fill: var(--fg); }
+  .sch .rowl { font-family: var(--sans); font-size: 13px; font-weight: 600; fill: var(--fg); }
+  .sch .rowl.on { fill: var(--hi); font-weight: 700; }
+  .sch .lh { font-size: 16px; font-weight: 600; }
+  .sch .lh.dim { fill: var(--line); }
+  .sch .lhrow { fill: var(--hi-soft); }
+  .sch .rule { stroke: var(--fg); stroke-width: 1.5; }
+  #say { margin: 0; min-height: 3em; font-size: .92rem; }
+  #say .n { font-family: var(--mono); font-size: .8rem; color: var(--muted); margin-right: 8px; }
+  .ctl .dec { font-family: var(--mono); color: var(--muted); min-width: 3ch; }
+  .ctl .bits { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ctl .bit { min-width: 36px; }
+  /* on phones the array keeps a readable size and scrolls inside this box */
+  .arrwrap { overflow-x: auto; }
+  #spd { width: 110px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#multiplier-fa">← All components</a>
+    <p class="kicker">Combinational</p>
+    <h1>Array Multiplier from Full Adders</h1>
+    <p>AND gates make the shifted copies of A, and a grid of full adders adds them up one row at a time. Step through it to watch each product bit settle.</p>
+  </header>
+
+  <section class="panel blockview">
+    <div>
+      <h2>Block view</h2>
+      <svg id="blk" class="sch" viewBox="0 0 380 210" width="380" height="210" role="img"
+           aria-label="An N by N multiplier block with N-bit inputs A and B on top and the 2N-bit product P below."></svg>
+    </div>
+    <div class="say">
+      <h2>What it does</h2>
+      <p>P = A × B. Two N-bit numbers give a product of up to 2N bits.</p>
+      <div class="fn" id="bfn"></div>
+      <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Full-adder array</h2>
+    <div class="ctl">
+      <div class="row">
+        <label for="nsel">Bits</label><select id="nsel"></select>
+        <button class="btn" id="rnd">Random</button>
+      </div>
+      <div class="row"><span class="lab">A</span><div class="bits" id="abits"></div><span class="dec" id="adec"></span></div>
+      <div class="row"><span class="lab">B</span><div class="bits" id="bbits"></div><span class="dec" id="bdec"></span></div>
+      <div class="row">
+        <button class="btn" id="b0" title="Reset" aria-label="Reset">⏮</button>
+        <button class="btn" id="bp" title="Step back" aria-label="Step back">◀</button>
+        <button class="btn primary" id="play">▶ Play</button>
+        <button class="btn" id="bn" title="Step forward" aria-label="Step forward">▶|</button>
+        <button class="btn" id="be" title="Show all" aria-label="Show all">⏭</button>
+        <label for="spd">Speed</label><input type="range" id="spd" min="150" max="1600" value="950">
+      </div>
+      <p id="say" aria-live="polite"><span class="n" id="cnt"></span><span id="txt"></span></p>
+    </div>
+    <div class="arrwrap">
+    <svg id="sch" class="sch" role="img"
+         aria-label="Columns of weight 1, 2, 4 and up. Row 0 is a row of AND gates a_i b_0. Each later row has AND gates a_i b_j feeding full adders, which add them to the bits above; carries run left along the row. The product bits P0 and up come out at the bottom. On the right, the same sum written by hand."></svg>
+    </div>
+    <div class="legend">
+      <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>logic 1</span>
+      <span><i style="background:repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 9px)"></i>not yet</span>
+      <span>Shaded cell: working now.</span>
+    </div>
+    <a class="xlink" href="../index.html#multiplier" target="_top">Compare: the adder-chain version →</a>
+  </section>
+
+  <section class="notes">
+    <div><h3>One full adder per bit</h3><p>Each cell adds a<sub>i</sub>b<sub>j</sub>, the bit above it and the carry from its right. An N-bit array needs N(N−1) cells.</p></div>
+    <div><h3>Shifts are wiring</h3><p>Row j sits j columns to the left, so its bits land at weight 2<sup>i+j</sup> with no shifter.</p></div>
+    <div><h3>Delay grows with N</h3><p>The slowest path runs along each row's carries and down every row, about 2N cell delays.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var SUBS = '₀₁₂₃₄₅₆₇₈₉';
+  function sub(n) { return String(n).split('').map(function (d) { return SUBS[d]; }).join(''); }
+  function $(id) { return document.getElementById(id); }
+  function val(bits) { return bits.reduce(function (a, b, i) { return a + (b << i); }, 0); }
+  function str(bits) { return bits.slice().reverse().join(''); }   /* MSB first */
+
+  var S = { N: 3, A: [0, 1, 1], B: [1, 1, 1], s: 0, timer: null };  /* A[i] is bit i: 6 × 7 */
+  var nsel = $('nsel');
+  for (var n = 2; n <= 6; n++) { var o = document.createElement('option'); o.value = n; o.textContent = n; nsel.appendChild(o); }
+  nsel.value = S.N;
+
+  /* ---------- model: every value and the step at which it becomes known ---------- */
+  var M;
+  function compute() {
+    var N = S.N, A = S.A, B = S.B, and = [], out = [], rOut = [], fa = [], rAnd = [], rFa = [], steps = [], k = 0, j, i, c;
+    steps.push({ row: -1, t: 'Press Play or ▶| to fill the array one step at a time.' });
+    for (j = 0; j < N; j++) and[j] = A.map(function (a) { return a & B[j]; });
+    rAnd[0] = ++k; out[0] = []; rOut[0] = [];
+    for (c = 0; c < N; c++) { out[0][c] = and[0][c]; rOut[0][c] = k; }
+    out[0][N] = 0; rOut[0][N] = 0;
+    steps.push({ row: 0, t: 'Row 0: the AND gates make b₀·A = <b>' + str(and[0]) + '</b>, and a₀b₀ drops straight down as P₀.' });
+    for (j = 1; j < N; j++) {
+      rAnd[j] = ++k;
+      steps.push({ row: j, t: 'Row ' + j + ': the AND gates make b' + sub(j) + '·A = <b>' + str(and[j]) + '</b>, shifted ' + j + ' column' + (j > 1 ? 's' : '') + ' left.' });
+      fa[j] = []; rFa[j] = [];
+      for (i = 0; i < N; i++) {
+        c = i + j;
+        var a = and[j][i], b = out[j - 1][c], ci = i ? fa[j][i - 1].co : 0;
+        var s = a ^ b ^ ci, co = (a & b) | (a & ci) | (b & ci);
+        fa[j][i] = { a: a, b: b, ci: ci, s: s, co: co }; rFa[j][i] = ++k;
+        var t = 'Column ' + c + ': ' + a + ' + ' + b + ' + ' + ci + ' gives S = <b>' + s + '</b>, Co = <b>' + co + '</b>';
+        if (i === 0) t += '; S is final as P' + sub(j) + '.';
+        else if (i === N - 1) t += j === N - 1 ? '; Co is P' + sub(2 * N - 1) + '.' : '; Co drops into row ' + (j + 1) + '.';
+        else t += '.';
+        steps.push({ row: j, fa: i, t: t });
+      }
+      out[j] = []; rOut[j] = [];
+      for (c = 0; c <= N + j; c++) {
+        if (c < j) { out[j][c] = out[j - 1][c]; rOut[j][c] = rOut[j - 1][c]; }
+        else if (c <= N - 1 + j) { out[j][c] = fa[j][c - j].s; rOut[j][c] = rFa[j][c - j]; }
+        else { out[j][c] = fa[j][N - 1].co; rOut[j][c] = rFa[j][N - 1]; }
+      }
+    }
+    var P = out[N - 1].slice(0, 2 * N); while (P.length < 2 * N) P.push(0);
+    steps.push({ row: N, t: 'Done: P = <b>' + str(P) + '₂ = ' + val(P) + '</b> = ' + val(A) + ' × ' + val(B) + '.' });
+    M = { N: N, and: and, out: out, rOut: rOut, fa: fa, rAnd: rAnd, rFa: rFa, steps: steps, P: P, last: k + 1 };
+  }
+
+  /* ---------- drawing the array ---------- */
+  var svg = $('sch');
+  var CW = 110, ML = 96, T = 96, H = 110;
+  function draw() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var N = M.N, s = S.s;
+    function Lx(c) { return ML + (2 * N - 1 - c) * CW + 30; }
+    function rt(j) { return T + 50 + (j - 1) * H; }
+    function yOut(j) { return j === 0 ? T + 24 : rt(j) + 80; }
+    function yIn(j) { return rt(j) + 36; }
+    function yMid(j) { return rt(j) + 58; }
+    var yP = yOut(N - 1) + 44;
+    function st(r) { return r > s ? ' pending' : ''; }
+    function wire(pts, v, r) {
+      var e = DD.wire(svg, pts, (r > s ? 'pending' : '') + (r === s && s > 0 ? ' now' : ''));
+      if (r <= s) DD.setHi(e, v);
+    }
+    function dot(x, y, v, r) { var d = DD.dot(svg, x, y, r > s ? 'pending' : ''); if (r <= s) DD.setHi(d, v); }
+    function vcls(v, known) { return known ? (v ? 'v1' : 'v0') : 'pend'; }
+    var g0 = DD.el('g', null, svg);   /* guides go underneath everything */
+    var c, j, i, x;
+
+    for (c = 0; c < 2 * N; c++) {
+      x = Lx(c);
+      if (c % 2) DD.el('rect', { x: x - CW / 2 + 8, y: T - 38, width: CW - 16, height: yP - T + 64, rx: 10, 'class': 'colg' }, g0);
+      DD.text(g0, x + 18, T - 22, 'col ' + c + ' (×' + Math.pow(2, c) + ')', 'colh');
+    }
+    /* vertical wires between rows */
+    for (j = 1; j < N; j++) for (c = 0; c <= N - 1 + j; c++) {
+      if (j === 1 && c === N) { DD.text(svg, Lx(c), yIn(j) - 16, '0', 'k0'); wire([[Lx(c), yIn(j) - 12], [Lx(c), yIn(j)]], 0, 0); continue; }
+      var y0 = yOut(j - 1);
+      if (j >= 2 && c === N - 1 + j) y0 = yMid(j - 1);
+      wire([[Lx(c), y0], [Lx(c), c >= j ? yIn(j) : yOut(j)]], M.out[j - 1][c], M.rOut[j - 1][c]);
+    }
+    /* final drop to P */
+    for (c = 0; c < 2 * N; c++) {
+      var r0 = M.rOut[N - 1][c] || 0;
+      wire([[Lx(c), c === 2 * N - 1 ? yMid(N - 1) : yOut(N - 1)], [Lx(c), yP - 15]], M.P[c], r0);
+    }
+    /* AND gates (pointing down) */
+    function gate(cx, y, v, r, i, j) {
+      var known = r <= s, now = r === s && s > 0;
+      DD.text(svg, cx, y - 5, 'a' + sub(i) + 'b' + sub(j), 'gl');
+      var gg = DD.el('g', { transform: 'translate(' + (cx + 11) + ',' + y + ') rotate(90)' }, svg);
+      var gt = DD.gate(gg, 'and', 0, 0, { w: 24, h: 22, cls: (known ? '' : 'pending') + (now ? ' now' : '') });
+      if (known) gt.set(v);
+      DD.text(svg, cx, y + 13, known ? String(v) : '&', 'gv ' + vcls(v, known));
+    }
+    for (i = 0; i < N; i++) gate(Lx(i), T, M.and[0][i], M.rAnd[0], i, 0);
+    /* full-adder rows */
+    function faBox(x, y, f, r) {
+      var known = r <= s, now = r === s, x0 = x - 20, w = 76, h = 44;
+      DD.el('rect', { x: x0, y: y, width: w, height: h, rx: 6, 'class': 'fa' + st(r) + (now ? ' now' : '') }, svg);
+      DD.text(svg, x0 + w / 2, y + 27, 'FA', 'faname');
+      function pv(px, py, lab, v, anc) { DD.text(svg, px, py, lab + (known ? '=' + v : ''), 'pv ' + vcls(v, known), anc); }
+      pv(x, y + 12, 'B', f.b); pv(x + 36, y + 12, 'A', f.a);
+      pv(x0 + w - 3, y + 26, 'Ci', f.ci, 'end'); pv(x0 + 3, y + 26, 'Co', f.co, 'start');
+      pv(x, y + h - 4, 'S', f.s);
+    }
+    for (j = 1; j < N; j++) {
+      for (i = 0; i < N; i++) {
+        c = i + j; x = Lx(c);
+        var f = M.fa[j][i], r = M.rFa[j][i];
+        wire([[x + 36, rt(j) + 24], [x + 36, yIn(j)]], f.a, M.rAnd[j]);
+        wire([[x - 20, yMid(j)], [i < N - 1 ? Lx(c + 1) + 56 : Lx(c + 1), yMid(j)]], f.co, r);
+        if (i === 0) { wire([[x + 70, yMid(j)], [x + 56, yMid(j)]], 0, 0); DD.text(svg, x + 74, yMid(j) + 4, '0', 'k0', 'start'); }
+        gate(x + 36, rt(j), f.a, M.rAnd[j], i, j);
+        faBox(x, yIn(j), f, r);
+      }
+      dot(Lx(N + j), yMid(j), M.fa[j][N - 1].co, M.rFa[j][N - 1]);
+    }
+    /* product bits */
+    for (c = 0; c < 2 * N; c++) {
+      x = Lx(c);
+      var v = M.P[c], rr = M.rOut[N - 1][c] || 0, known = rr <= s, fresh = known && rr === s && s > 0;
+      DD.el('circle', { cx: x, cy: yP, r: 15, 'class': 'pc' + (known ? (v ? ' p1' : ' p0') : '') + (fresh ? ' now' : '') }, svg);
+      DD.text(svg, x, yP + 5, known ? String(v) : '?', 'pt' + (known ? (v ? ' v1' : ' v0') : ''));
+      DD.text(svg, x, yP + 34, 'P' + sub(c), 'pn');
+    }
+    /* row labels */
+    var curRow = M.steps[s].row;
+    function rowY(j) { return j === 0 ? T + 16 : yMid(j) + 5; }
+    for (j = 0; j < N; j++) {
+      DD.text(svg, 12, rowY(j) - 8, 'Row ' + j, 'rowl' + (curRow === j ? ' on' : ''), 'start');
+      DD.text(svg, 12, rowY(j) + 10, (j ? '+ ' : '') + 'b' + sub(j) + '·A' + (j ? ' ×' + Math.pow(2, j) : ''), 'gl', 'start');
+    }
+    /* the same sum by hand, rows aligned with the array rows */
+    var LX0 = ML + 2 * N * CW + 40, cw = 26, lhW = 2 * N * cw + 30;
+    function lx(c) { return LX0 + (2 * N - 1 - c) * cw + cw / 2; }
+    function t(x, y, txt, cls) { DD.text(svg, x, y, String(txt), 'lh ' + (cls || '')); }
+    DD.text(svg, LX0 + lhW / 2 - 15, T - 36, 'same thing, by hand', 'colh');
+    if (curRow >= 0 && curRow < N) DD.el('rect', { x: LX0 - 24, y: rowY(curRow) - 17, width: lhW, height: 26, rx: 6, 'class': 'lhrow' }, svg);
+    for (i = 0; i < N; i++) t(lx(i), T - 12, S.A[i], S.A[i] ? 'v1' : 'v0');
+    DD.text(svg, LX0 - 12, T - 12, 'A', 'gl');
+    for (j = 0; j < N; j++) {
+      var y = rowY(j), kn = M.rAnd[j] <= s;
+      if (j) t(LX0 - 12, y, '+', 'pend');
+      for (i = 0; i < N; i++) { var av = M.and[j][i]; t(lx(i + j), y, kn ? av : '·', kn ? (av ? 'v1' : 'v0') : 'dim'); }
+      for (c = 0; c < j; c++) t(lx(c), y, kn ? '0' : '·', 'dim');
+      DD.text(svg, LX0 + lhW - 4, y, 'b' + sub(j) + '=' + S.B[j], 'gl', 'start');
+    }
+    var ly = rowY(N - 1) + 18;
+    DD.el('line', { x1: LX0 - 20, x2: LX0 + lhW - 10, y1: ly, y2: ly, 'class': 'rule' }, svg);
+    for (c = 0; c < 2 * N; c++) {
+      var kr = (M.rOut[N - 1][c] || 0) <= s, pvv = M.P[c];
+      t(lx(c), ly + 24, kr ? pvv : '·', kr ? (pvv ? 'v1' : 'v0') : 'dim');
+    }
+    DD.text(svg, LX0 - 12, ly + 24, 'P', 'gl');
+
+    /* size the SVG to its content: no empty band above the array */
+    var top = T - 50, Wt = LX0 + lhW + 40, Ht = yP + 50 - top;
+    svg.setAttribute('viewBox', '0 ' + top + ' ' + Wt + ' ' + Ht);
+    svg.setAttribute('width', Wt); svg.setAttribute('height', Ht);
+    svg.style.minWidth = Math.min(Wt, 600) + 'px';
+  }
+
+  /* ---------- block view ---------- */
+  var blk = $('blk');
+  function drawBlock() {
+    while (blk.firstChild) blk.removeChild(blk.firstChild);
+    var N = S.N, a = val(S.A), b = val(S.B), p = a * b;
+    DD.wire(blk, [[140, 22], [140, 70]], 'bus' + (a ? ' hi' : ''));
+    DD.wire(blk, [[240, 22], [240, 70]], 'bus' + (b ? ' hi' : ''));
+    DD.wire(blk, [[190, 140], [190, 186]], 'bus' + (p ? ' hi' : ''));
+    DD.slash(blk, 140, 46, N); DD.slash(blk, 240, 46, N); DD.slash(blk, 190, 164, 2 * N);
+    DD.block(blk, 100, 70, 180, 70, { title: 'Multiplier', sub: N + ' × ' + N + ' bits' });
+    DD.text(blk, 128, 18, 'A = ' + str(S.A), 'lbl', 'end');
+    DD.text(blk, 252, 18, 'B = ' + str(S.B), 'lbl', 'start');
+    DD.text(blk, 202, 200, 'P = ' + DD.bin(p, 2 * N), 'lbl', 'start');
+    $('bfn').textContent = a + ' × ' + b + ' = ' + p;
+  }
+
+  /* ---------- controls ---------- */
+  function bitsUI() {
+    [['A', 'abits', 'adec'], ['B', 'bbits', 'bdec']].forEach(function (q) {
+      var key = q[0], box = $(q[1]); box.innerHTML = '';
+      for (var i = S.N - 1; i >= 0; i--) (function (i) {
+        var b = document.createElement('button');
+        b.className = 'bit' + (S[key][i] ? ' on' : '');
+        b.setAttribute('aria-pressed', S[key][i] ? 'true' : 'false');
+        b.innerHTML = '<small>' + key.toLowerCase() + i + '</small>' + S[key][i];
+        b.onclick = function () { S[key][i] ^= 1; rebuild(true); };
+        box.appendChild(b);
+      })(i);
+      $(q[2]).textContent = '= ' + val(S[key]);
+    });
+  }
+  function render() {
+    draw();
+    $('txt').innerHTML = M.steps[S.s].t;
+    $('cnt').textContent = 'step ' + S.s + '/' + M.last;
+    var lab = S.timer ? '⏸ Pause' : (S.s >= M.last ? '↻ Replay' : '▶ Play');
+    $('play').textContent = lab;
+    $('bplay').textContent = S.timer ? 'Pause ⏸' : 'Animate ⏵';
+  }
+  function rebuild(keepStep) {
+    compute(); bitsUI(); drawBlock();
+    if (!keepStep) S.s = 0;
+    S.s = Math.min(S.s, M.last);
+    render();
+  }
+  function delay() { return 1750 - +$('spd').value; }
+  function stop() { clearInterval(S.timer); S.timer = null; }
+  function go(n) { stop(); S.s = Math.max(0, Math.min(M.last, n)); render(); }
+  function play() {
+    if (S.timer) { stop(); render(); return; }
+    if (S.s >= M.last) S.s = 0;
+    function tick() { if (S.s >= M.last) { stop(); render(); return; } S.s++; render(); }
+    S.timer = setInterval(tick, delay()); tick();
+  }
+  nsel.onchange = function () {
+    var N = +nsel.value;
+    function fit(a) { return Array.from({ length: N }, function (_, i) { return a[i] === undefined ? 1 : a[i]; }); }
+    S.N = N; S.A = fit(S.A); S.B = fit(S.B); stop(); rebuild(false);
+  };
+  $('rnd').onclick = function () {
+    S.A = S.A.map(function () { return Math.random() < .5 ? 1 : 0; });
+    S.B = S.B.map(function () { return Math.random() < .5 ? 1 : 0; });
+    stop(); rebuild(false);
+  };
+  $('b0').onclick = function () { go(0); };
+  $('bp').onclick = function () { go(S.s - 1); };
+  $('bn').onclick = function () { go(S.s + 1); };
+  $('be').onclick = function () { go(M.last); };
+  $('play').onclick = play;
+  $('bplay').onclick = play;
+  $('spd').oninput = function () { if (S.timer) { stop(); play(); } };
+  document.addEventListener('keydown', function (e) {
+    var tg = e.target && e.target.tagName;
+    if (tg === 'INPUT' || tg === 'SELECT') return;
+    if (e.key === 'ArrowRight') go(S.s + 1);
+    else if (e.key === 'ArrowLeft') go(S.s - 1);
+  });
+  rebuild(false);
+})();
+</script>
+</body>
+</html>

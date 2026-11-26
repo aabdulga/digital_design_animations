@@ -97,7 +97,7 @@
     <a class="backlink" href="../index.html#traffic-fsm">← All components</a>
     <p class="kicker">State Machines</p>
     <h1>Traffic Light Controller (FSM)</h1>
-    <p>A Moore finite state machine runs a simple intersection. Four states give the main street and the side street green in turn. Two timers, T30 and T5, are its only inputs, and its six outputs MR MY MG SR SY SG drive the lamps. Both streets get equal time: 30 s of green, then 5 s of yellow, so one full cycle takes 70 s.</p>
+    <p>A four-state Moore machine runs an intersection. Two timers are its inputs and six lamp signals its outputs.</p>
   </header>
 
   <section class="panel blockview">
@@ -108,7 +108,7 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>The controller hands the green to one street at a time. When a street's green has lasted 30 s it turns yellow for 5 s, then red, and the other street gets its turn. Cars stop at the stop line on red; on yellow, cars already close to the line keep going and the rest stop.</p>
+      <p>One street at a time gets 30 s of green, then 5 s of yellow, then red while the other street takes its turn.</p>
       <div class="fn" id="bfn"></div>
       <div class="clock-line" id="clock"></div>
       <div class="row">
@@ -122,7 +122,7 @@
         <button class="bit" data-sp="20" aria-pressed="false">20×</button>
       </div>
       <div class="row"><button class="btn" id="skip">Skip to timer expiry ⏭</button></div>
-      <p>The walk buttons, sensors and walk lamp (drawn faint) are not inputs of this simple controller; it ignores them.</p>
+      <p>The faint sensors and walk buttons are not inputs; this controller ignores them.</p>
     </div>
   </section>
 
@@ -132,16 +132,17 @@
          aria-label="Moore machine: two timers feed the next-state logic, which feeds a 2-bit state register clocked once per second. The register output feeds back to the next-state logic and drives the output logic, whose six outputs light the main and side signal heads. A state-entered detector starts the right timer."></svg>
     <div class="legend">
       <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>timer output at 1</span><span><i class="ctrl"></i>clk / reset / start at 1</span>
-      <span>Output lines at 1 take the colour of their lamp. Thick lines are 2-bit buses.</span>
+      <span>Lamp lines at 1 take their lamp's colour</span><span>Thick lines: 2-bit buses</span>
     </div>
-    <p class="note">The clock ticks once per simulated second. The timers count on the falling clock edge, half a second before each rising edge, so <code>T30</code> and <code>T5</code> are already settled when the state register samples the next state. The slides give no state encoding; this page uses <b>S1 = 00, S2 = 01, S3 = 10, S4 = 11</b>. That is a choice: any four distinct 2-bit codes would work, with different logic inside the boxes.</p>
+    <a class="xlink" href="../index.html#traffic-fsm-gates" target="_top">Open the logic boxes: see the gates inside →</a>
+    <p class="note">One clock edge per second; timers count on the falling edge. Encoding: <b>S1 = 00, S2 = 01, S3 = 10, S4 = 11</b>.</p>
   </section>
 
   <section class="panel scroll">
     <h2>State transition diagram</h2>
     <svg id="sd" class="sch" viewBox="0 0 930 320" width="930" height="320" role="img"
          aria-label="Four states S1 to S4 in a row. S1 goes to S2 when T30 = 1, S2 to S3 when T5 = 1, S3 to S4 when T30 = 1, and S4 back to S1 when T5 = 1. Each state loops on itself while its timer output is 0. Reset enters S1."></svg>
-    <p class="note">Click a state to jump there; this restarts that state's timer. The marching loop shows the machine waiting; when the timer expires, the outgoing arc lights up and the next edge takes it.</p>
+    <p class="note">Click a state to jump there and restart its timer.</p>
   </section>
 
   <div class="split">
@@ -160,7 +161,7 @@
           <tr data-k="3-1"><td>S4</td><td>11</td><td class="sep x">X</td><td>1</td><td class="sep">S1</td><td>00</td></tr>
         </tbody>
       </table>
-      <p class="note">X = don't care: in S1 and S3 only T30 matters, in S2 and S4 only T5.</p>
+      <p class="note">X = don't care.</p>
     </section>
     <section class="panel">
       <h2>Output table</h2>
@@ -168,20 +169,20 @@
         <thead><tr><th>state</th><th>Q1 Q0</th><th class="sep">MR</th><th>MY</th><th>MG</th><th class="sep">SR</th><th>SY</th><th>SG</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="note">Moore outputs depend on the state only. Click a row to jump to that state.</p>
+      <p class="note">Click a row to jump to that state.</p>
     </section>
   </div>
 
   <section class="panel scroll">
     <h2>History (last 80 s)</h2>
     <svg id="tim" role="img" aria-label="Timing strip of the state, the timer outputs T30 and T5, and the six lamp outputs over the last 80 simulated seconds"></svg>
-    <p class="note">Each grid column is 10 s. T30 and T5 rise for the last half second of their state, and the state changes at the next rising edge. The small numbers above the state row mark each change in seconds.</p>
+    <p class="note">Grid columns are 10 s. Numbers above the state row mark each change.</p>
   </section>
 
   <section class="notes">
-    <div><h3>A Moore machine</h3><p>The six lamp outputs depend only on the current state, never directly on the timers. That is why they are written under each state in the diagram, and why the output logic box sees only the 2-bit state. The lamps change exactly at clock edges.</p></div>
-    <div><h3>Timers as inputs</h3><p>The FSM cannot count 30 seconds by itself with only four states, so a timer does the counting and reports a single bit: expired or not. Starting the timer on state entry is what makes "stay while T30 = 0" mean "stay for 30 s": every green and every yellow is measured from the moment it began.</p></div>
-    <div><h3>A smarter controller</h3><p>The sensors and walk buttons in the intersection could become extra inputs. For example, the main street could keep its green until a car waits on the side street sensor, and a walk request could add states that light the walk lamp. Each new input adds columns to the next-state table.</p></div>
+    <div><h3>A Moore machine</h3><p>The lamps depend only on the current state, never directly on the timers, so they change exactly at clock edges.</p></div>
+    <div><h3>Timers as inputs</h3><p>Four states cannot count 30 seconds, so a timer counts and reports one bit: expired or not. Each timer starts when its state is entered.</p></div>
+    <div><h3>A smarter controller</h3><p>The sensors and walk buttons could become inputs, for example keeping main green until a side car waits. Each new input adds a column to the next-state table.</p></div>
   </section>
 </main>
 
@@ -197,7 +198,7 @@
   var ONAMES = ['MR', 'MY', 'MG', 'SR', 'SY', 'SG'];
   var LCLS = ['lr', 'ly', 'lg', 'lr', 'ly', 'lg'];
   var USES30 = [1, 0, 1, 0];
-  var STREET = ['main street has green', 'main street has yellow', 'side street has green', 'side street has yellow'];
+  var STREET = ['main green', 'main yellow', 'side green', 'side yellow'];
   var INIT_STATE = 0;
   function bits(s) { return DD.bin(s, 2); }
 
@@ -710,10 +711,9 @@
   function render() {
     var s = M.state, o = OUT[s];
     setLamps(sHeadM, o.slice(0, 3)); setLamps(sHeadS, o.slice(3));
-    var on = ONAMES.filter(function (n, k) { return o[k]; }).map(function (n) { return n + ' = 1'; }).join(', ');
     var tn = USES30[s] ? 'T30' : 'T5', left = USES30[s] ? M.left30 : M.left5;
-    var tt = Tcur() ? tn + ' = 1 (expired), ' + NAMES[nextState()] + ' at the next edge' : tn + ' = ' + left + ' s left';
-    document.getElementById('bfn').textContent = NAMES[s] + ': ' + on + ', ' + STREET[s] + ', ' + tt;
+    var tt = Tcur() ? tn + ' = 1, ' + NAMES[nextState()] + ' at next edge' : tn + ' = ' + left + ' s left';
+    document.getElementById('bfn').textContent = NAMES[s] + ': ' + STREET[s] + ', ' + tt;
     document.getElementById('clock').textContent = 't = ' + M.simT.toFixed(1) + ' s · ' + M.edges + ' clock edges';
     skipBtn.disabled = !!Tcur();
     if (genS === 0 || sdShown === undefined) sdShown = s;

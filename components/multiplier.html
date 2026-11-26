@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>4-bit Array Multiplier</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/circuit.js"></script>
+<style>
+  /* long-hand rows that the current stage is adding */
+  .sch .rowhl { fill: var(--hi-soft); opacity: 0; transition: opacity .25s; }
+  .sch .rowhl.on { opacity: 1; }
+  .sch .rule { stroke: var(--muted); stroke-width: 1.2; }
+  .sch .lbl.muted { fill: var(--muted); }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <a class="backlink" href="../index.html#multiplier">← All components</a>
+    <p class="kicker">Combinational</p>
+    <h1>4-bit Array Multiplier</h1>
+    <p>Long multiplication on paper, in hardware. Sixteen AND gates make four shifted partial products, and three adders sum them into the 8-bit product P.</p>
+  </header>
+
+  <section class="panel blockview">
+    <div>
+      <h2>Block view</h2>
+      <svg id="blk" class="sch" viewBox="0 0 600 245" width="600" height="245" role="img"
+           aria-label="A 4-bit multiplier symbol with 4-bit inputs A and B on top and the 8-bit product P below. Beside it, the same multiplication written out in long hand: A times B, four shifted partial products pp1 to pp4, and the running sum."></svg>
+    </div>
+    <div class="say">
+      <h2>What it does</h2>
+      <p>P = A × B. The largest product, 15 × 15 = 225, needs 8 bits.</p>
+      <div class="fn" id="bfn"></div>
+      <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
+      <p>Click any bit to flip it. Shaded rows are being added now.</p>
+    </div>
+  </section>
+
+  <div class="top">
+    <section class="panel scroll">
+      <h2>Gate-level circuit</h2>
+      <svg id="sch" class="sch" viewBox="0 0 910 885" width="910" height="885" role="img"
+           aria-label="Inputs a3 to a0 run down four columns and b0 to b3 run across four rows. Where they cross, an AND gate forms bi times aj. Row b0 gives pp1, which goes to the B input of a 5-bit adder. Row b1 gives pp2, shifted one place left, into the A input of the same adder. The 6-bit result feeds a 6-bit adder together with pp3 shifted two places, and its 7-bit result feeds a 7-bit adder together with pp4 shifted three places. The 7-bit adder's sum and carry out are the product p7 to p0."></svg>
+      <div class="legend">
+        <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>logic 1</span>
+        <span>Shaded adder: adding now</span>
+      </div>
+      <a class="xlink" href="../index.html#multiplier-fa" target="_top">Compare: built from full-adder cells →</a>
+    </section>
+
+    <section class="panel ctl">
+      <h2>Inputs</h2>
+      <div class="row"><span class="lab">A</span>
+        <button class="bit" id="a3"><small>a3</small><span class="v">0</span></button>
+        <button class="bit" id="a2"><small>a2</small><span class="v">0</span></button>
+        <button class="bit" id="a1"><small>a1</small><span class="v">0</span></button>
+        <button class="bit" id="a0"><small>a0</small><span class="v">0</span></button>
+      </div>
+      <div class="row"><span class="lab">B</span>
+        <button class="bit" id="b3"><small>b3</small><span class="v">0</span></button>
+        <button class="bit" id="b2"><small>b2</small><span class="v">0</span></button>
+        <button class="bit" id="b1"><small>b1</small><span class="v">0</span></button>
+        <button class="bit" id="b0"><small>b0</small><span class="v">0</span></button>
+      </div>
+      <div class="fn" id="fn"></div>
+      <p class="note" id="status" style="margin:0" aria-live="polite"></p>
+      <div class="row">
+        <button class="btn primary" id="play">Animate ⏵</button>
+        <button class="btn" id="step">Step 1 ⏵</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="rand">Random inputs</button>
+        <button class="btn" id="max">15 × 15</button>
+      </div>
+      <div class="row">
+        <label for="delay">Stage time</label>
+        <input type="range" id="delay" min="300" max="1600" step="50" value="800" style="flex:1">
+        <code id="delayv">800 ms</code>
+      </div>
+      <h2 style="margin-top:6px">Stages</h2>
+      <table class="tt" id="tt">
+        <thead><tr><th>#</th><th>hardware</th><th class="sep">result</th></tr></thead>
+        <tbody>
+          <tr data-k="1"><td>1</td><td>16 AND gates</td><td class="sep" id="v1"></td></tr>
+          <tr data-k="2"><td>2</td><td>5-bit adder</td><td class="sep" id="v2"></td></tr>
+          <tr data-k="3"><td>3</td><td>6-bit adder</td><td class="sep" id="v3"></td></tr>
+          <tr data-k="4"><td>4</td><td>7-bit adder</td><td class="sep" id="v4"></td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin:0">Adder rows show shifted pp + running sum.</p>
+    </section>
+  </div>
+
+  <section class="notes">
+    <div><h3>Multiplying bits is AND</h3><p>For single bits, 1 × 1 = 1 and everything else is 0: that is AND. So each row of AND gates gives either a copy of A or all zeros.</p></div>
+    <div><h3>The shift is just wiring</h3><p>pp2 is worth twice pp1, so its wires land one place further left, with a 0 below. No shifter hardware is needed.</p></div>
+    <div><h3>One bit wider each stage</h3><p>Each adder's carry out becomes the new top bit, so the sum grows from 5 to 8 bits.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var A = 11, B = 13, delay = 800, gen = 0, stepping = false;
+
+  /* ================= gate-level circuit ================= */
+  var svg = document.getElementById('sch');
+  var AX = [485, 360, 235, 110];          /* x of column a_i (a0 on the right, as on the slide) */
+  var BY = [90, 265, 440, 615];           /* y of row b_r */
+  var TOP = [0, 375, 550, 725], AH = 64;  /* top edge of adder k (k = 1..3) and its height */
+  var XL = 690, XR = 900;
+  function xB(b) { return 884 - 12 * b; }  /* adder B-input bit b (also its output bit b) */
+  function xA(b) { return 780 - 12 * b; }  /* adder A-input bit b */
+  function ledX(b) { return 884 - 24 * b; }
+
+  var W = {};
+  function reg(n, e) { (W[n] = W[n] || []).push(e); return e; }
+  function wire(n, pts) { return reg(n, DD.wire(svg, pts)); }
+  function dot(n, x, y) { return reg(n, DD.dot(svg, x, y)); }
+
+  var colPath = [], rowPath = [], ppPath = [[], [], [], []], rPath = [null, [], [], []];
+  var r, i, k, b;
+
+  /* b rows and a columns */
+  for (r = 0; r < 4; r++) rowPath[r] = wire('b' + r, [[56, BY[r]], [AX[0] + 18, BY[r]]]);
+  for (i = 0; i < 4; i++) colPath[i] = wire('a' + i, [[AX[i], 42], [AX[i], BY[3] + 34]]);
+
+  /* taps into each AND gate, and each gate's output lane to its adder.
+     Lanes of gates further right run higher, so no lane ever crosses another lane's drop. */
+  for (r = 0; r < 4; r++) for (i = 0; i < 4; i++) {
+    var by = BY[r], gx = AX[i] + 34;
+    wire('b' + r, [[AX[i] + 18, by], [AX[i] + 18, by + 24], [gx, by + 24]]);
+    if (i) dot('b' + r, AX[i] + 18, by);
+    wire('a' + i, [[AX[i], by + 34], [gx, by + 34]]);
+    if (r < 3) dot('a' + i, AX[i], by + 34);
+    var tx = r ? xA(i + r) : xB(i), ly = by + 58 + i * 8, sx = gx + 50;
+    ppPath[r][i] = wire('pp' + r + '_' + i, [[gx + 40, by + 29], [sx, by + 29], [sx, ly], [tx, ly], [tx, TOP[Math.max(r, 1)]]]);
+  }
+
+  /* the three adders */
+  var boxes = [null], eqT = [null];
+  for (k = 1; k <= 3; k++) {
+    var t = TOP[k], n = 4 + k;
+    for (b = 0; b < k; b++) { wire('z', [[xA(b), t - 16], [xA(b), t]]); DD.text(svg, xA(b), t - 20, '0', 'lbl small'); }
+    if (k === 1) { wire('z', [[xB(4), t - 16], [xB(4), t]]); DD.text(svg, xB(4), t - 20, '0', 'lbl small'); }
+    for (b = 0; b <= n; b++) {
+      rPath[k][b] = wire('R' + k + '_' + b, k < 3
+        ? [[xB(b), t + AH], [xB(b), TOP[k + 1]]]
+        : [[xB(b), t + AH], [xB(b), t + AH + 12], [ledX(b), t + AH + 44], [ledX(b), t + AH + 54]]);
+    }
+    boxes[k] = DD.el('rect', { x: XL, y: t, width: XR - XL, height: AH, rx: 3, 'class': 'box' }, svg);
+    DD.text(svg, (xA(0) + xA(k + 3)) / 2, t + 15, 'A', 'lbl small');
+    DD.text(svg, (xB(0) + xB(n - 1)) / 2, t + 15, 'B', 'lbl small');
+    eqT[k] = DD.text(svg, (XL + XR) / 2, t + 39, '', 'lbl');
+    DD.text(svg, XL + 6, t + AH - 7, '(' + n + '-bit adder)', 'lbl small', 'start');
+    DD.text(svg, xB(n), t + AH - 7, 'cout', 'lbl small');
+    DD.text(svg, (xB(0) + xB(n - 1)) / 2, t + AH - 7, 'S', 'lbl small');
+  }
+
+  /* AND gates on top of their wires */
+  var gates = [[], [], [], []], ppT = [];
+  for (r = 0; r < 4; r++) {
+    for (i = 0; i < 4; i++) gates[r][i] = DD.gate(svg, 'and', AX[i] + 34, BY[r] + 14, { w: 40, h: 30 });
+    ppT[r] = DD.text(svg, AX[0] + 95, BY[r] + 33, '', 'lbl small', 'start');
+  }
+
+  /* product lamps */
+  var leds = [];
+  for (b = 0; b < 8; b++) {
+    leds[b] = DD.led(svg, ledX(b), TOP[3] + AH + 62, 8);
+    DD.text(svg, ledX(b), TOP[3] + AH + 87, 'p' + b, 'lbl small');
+  }
+  var pT = DD.text(svg, 690, TOP[3] + AH + 67, '', 'lbl title', 'end');
+
+  /* input pins */
+  var aPin = [], bPin = [];
+  for (i = 0; i < 4; i++) (function (i) {
+    aPin[i] = DD.pin(svg, AX[i] + 12, 30, 'a' + i, { side: 'top', onToggle: function (v) { setBit('A', i, v); } });
+    bPin[i] = DD.pin(svg, 56, BY[i], 'b' + i, { onToggle: function (v) { setBit('B', i, v); } });
+  })(i);
+  var tokL = DD.el('g', null, svg);       /* beads travel above everything */
+
+  /* ================= block view ================= */
+  var blk = document.getElementById('blk');
+  var bA = DD.wire(blk, [[85, 34], [85, 95]], 'bus'), bB = DD.wire(blk, [[165, 34], [165, 95]], 'bus');
+  var bP = DD.wire(blk, [[125, 175], [125, 236]], 'bus');
+  DD.slash(blk, 85, 64, 4); DD.slash(blk, 165, 64, 4); DD.slash(blk, 125, 206, 8);
+  var bBox = DD.el('rect', { x: 40, y: 95, width: 170, height: 80, rx: 3, 'class': 'box' }, blk);
+  DD.text(blk, 125, 141, '4-bit multiplier', 'sym-name');
+  DD.text(blk, 85, 112, 'A', 'port'); DD.text(blk, 165, 112, 'B', 'port'); DD.text(blk, 125, 168, 'P', 'port');
+  var tA = DD.text(blk, 85, 24, '', 'lbl'), tB = DD.text(blk, 165, 24, '', 'lbl');
+  var tP = DD.text(blk, 137, 230, '', 'lbl', 'start');
+
+  function colX(c) { return 575 - 32 * c; }
+  var yA = 30, yB = 64, ppY = [104, 126, 148, 170], sumY = 206;
+  var hl = [], hlSum;
+  for (r = 0; r < 4; r++) hl[r] = DD.el('rect', { x: 296, y: ppY[r] - 11, width: 298, height: 22, rx: 4, 'class': 'rowhl' }, blk);
+  hlSum = DD.el('rect', { x: 296, y: sumY - 11, width: 298, height: 22, rx: 4, 'class': 'rowhl' }, blk);
+  var bkA = [], bkB = [];
+  for (i = 0; i < 4; i++) (function (i) {
+    bkA[i] = DD.pin(blk, colX(i) + 12, yA, '', { onToggle: function (v) { setBit('A', i, v); } });
+    bkB[i] = DD.pin(blk, colX(i) + 12, yB, '', { onToggle: function (v) { setBit('B', i, v); } });
+  })(i);
+  DD.text(blk, 330, yA + 4, 'A', 'lbl', 'end');
+  DD.text(blk, 330, yB + 4, 'B', 'lbl', 'end');
+  DD.text(blk, colX(4), yB + 5, '×', 'lbl title');
+  DD.el('line', { x1: 340, y1: 86, x2: 592, y2: 86, 'class': 'rule' }, blk);
+  var ppD = [[], [], [], []];
+  for (r = 0; r < 4; r++) {
+    DD.text(blk, 330, ppY[r] + 4, (r === 3 ? '+ ' : '') + 'pp' + (r + 1), 'lbl small', 'end');
+    for (var c = 0; c < r + 4; c++) ppD[r][c] = DD.text(blk, colX(c), ppY[r] + 5, '0', c < r ? 'lbl muted' : 'lbl val');
+  }
+  DD.el('line', { x1: 340, y1: 186, x2: 592, y2: 186, 'class': 'rule' }, blk);
+  var sumL = DD.text(blk, 330, sumY + 4, '', 'lbl', 'end'), sumD = [];
+  for (c = 0; c < 8; c++) sumD[c] = DD.text(blk, colX(c), sumY + 5, '', 'lbl val');
+
+  /* ================= state =================
+     S is what the circuit currently shows. A change of A or B updates the inputs at once,
+     then each stage commits its new outputs only when its beads have arrived. */
+  var S = {};
+  function calc() {
+    var pp = [], R = [0];
+    for (var r = 0; r < 4; r++) pp[r] = (B >> r) & 1 ? A : 0;
+    R[0] = pp[0];
+    for (var k = 1; k < 4; k++) R[k] = R[k - 1] + (pp[k] << k);
+    return { pp: pp, R: R };
+  }
+  function eqText(k, c) { return (c.pp[k] << k) + ' + ' + c.R[k - 1] + ' = ' + c.R[k]; }
+  function clearS() { S = { pp: [0, 0, 0, 0], R: [0, 0, 0, 0], eq: ['', '', '', ''], led: 0, done: 0, act: 0, hot: 0 }; }
+  function commitAll() {
+    var c = calc();
+    S = { pp: c.pp, R: c.R, eq: ['', eqText(1, c), eqText(2, c), eqText(3, c)], led: c.R[3], done: 4, act: 0, hot: 0 };
+  }
+
+  /* ================= controls ================= */
+  var setA = [], setB = [];
+  for (i = 0; i < 4; i++) (function (i) {
+    setA[i] = DD.bitButton(document.getElementById('a' + i), function () { return (A >> i) & 1; }, function (v) { setBit('A', i, v); });
+    setB[i] = DD.bitButton(document.getElementById('b' + i), function () { return (B >> i) & 1; }, function (v) { setBit('B', i, v); });
+  })(i);
+  function setBit(which, i, v) {
+    if (which === 'A') A = v ? A | (1 << i) : A & ~(1 << i);
+    else B = v ? B | (1 << i) : B & ~(1 << i);
+    changed();
+  }
+  function changed() {
+    if (DD.reduceMotion) { ++gen; commitAll(); render(); }
+    else propagate(false);
+  }
+  document.getElementById('play').addEventListener('click', function () { propagate(true); });
+  document.getElementById('bplay').addEventListener('click', function () { propagate(true); });
+  document.getElementById('rand').addEventListener('click', function () {
+    A = 1 + Math.floor(Math.random() * 15); B = 1 + Math.floor(Math.random() * 15); changed();
+  });
+  document.getElementById('max').addEventListener('click', function () { A = 15; B = 15; changed(); });
+  var stepBtn = document.getElementById('step');
+  stepBtn.addEventListener('click', async function () {
+    if (stepping) return;
+    var my = ++gen;
+    S.act = 0; S.hot = 0;
+    if (S.done >= 4) clearS();
+    render();
+    stepping = true;
+    await doStage(S.done + 1, my);
+    stepping = false;
+    render();
+  });
+  var dl = document.getElementById('delay');
+  dl.addEventListener('input', function () { delay = +dl.value; document.getElementById('delayv').textContent = delay + ' ms'; });
+
+  /* ================= animation ================= */
+  async function propagate(clear) {
+    var my = ++gen;
+    if (clear) clearS();
+    S.done = 0; S.act = 0; S.hot = 0;
+    render();
+    for (var s = 1; s <= 4; s++) if (!(await doStage(s, my))) return;
+  }
+  function beads(list) {
+    if (DD.reduceMotion) return DD.sleep(delay);
+    return Promise.all(list.map(function (x) { return DD.token(x[2] || tokL, x[0], { value: x[1], dur: x[3] || delay, r: x[4] || 6 }); }));
+  }
+  async function doStage(s, my) {
+    var c = calc(), list = [], i, b;
+    S.act = s; render();
+    if (s === 1) {
+      for (i = 0; i < 4; i++) { list.push([colPath[i], (A >> i) & 1]); list.push([rowPath[i], (B >> i) & 1]); }
+      list.push([bA, A, blk, delay * .6, 10], [bB, B, blk, delay * .6, 10]);
+    } else {
+      var k = s - 1;
+      for (i = 0; i < 4; i++) list.push([ppPath[k][i], (S.pp[k] >> i) & 1]);
+      if (k === 1) for (i = 0; i < 4; i++) list.push([ppPath[0][i], S.pp[0] & (1 << i) ? 1 : 0]);
+      else for (b = 0; b < k + 4; b++) list.push([rPath[k - 1][b], (S.R[k - 1] >> b) & 1]);
+    }
+    await beads(list);
+    if (my !== gen) return false;
+    if (s === 1) {
+      S.pp = c.pp;
+      for (var r = 0; r < 4; r++) for (i = 0; i < 4; i++) if ((c.pp[r] >> i) & 1) gates[r][i].flash();
+    } else {
+      S.hot = k; render();
+      await DD.sleep(delay * .5);
+      if (my !== gen) return false;
+      S.R[k] = c.R[k]; S.eq[k] = eqText(k, c); S.hot = 0;
+      if (k === 3) {
+        render();
+        list = [];
+        for (b = 0; b < 8; b++) list.push([rPath[3][b], (c.R[3] >> b) & 1]);
+        list.push([bP, c.R[3], blk, delay * .6, 13]);
+        await beads(list);
+        if (my !== gen) return false;
+        S.led = c.R[3];
+      }
+    }
+    S.done = s; S.act = 0; render();
+    return true;
+  }
+
+  /* ================= render ================= */
+  var STATUS = [
+    '',
+    'Stage 1: all 16 AND gates fire at once; each row is a copy of A or all zeros.',
+    'Stage 2: the 5-bit adder adds pp1 and pp2, shifted one place.',
+    'Stage 3: the 6-bit adder adds pp3, shifted two places.',
+    'Stage 4: the 7-bit adder adds pp4; its sum and carry out form P.'
+  ];
+  var tt = document.getElementById('tt');
+  function render() {
+    var v = { z: 0 }, r, i, k, b, c;
+    for (i = 0; i < 4; i++) { v['a' + i] = (A >> i) & 1; v['b' + i] = (B >> i) & 1; }
+    for (r = 0; r < 4; r++) for (i = 0; i < 4; i++) v['pp' + r + '_' + i] = (S.pp[r] >> i) & 1;
+    for (k = 1; k <= 3; k++) for (b = 0; b <= 4 + k; b++) v['R' + k + '_' + b] = (S.R[k] >> b) & 1;
+    for (var nm in W) DD.setHi(W[nm], v[nm]);
+    for (r = 0; r < 4; r++) {
+      for (i = 0; i < 4; i++) gates[r][i].set((S.pp[r] >> i) & 1);
+      ppT[r].textContent = 'pp' + (r + 1) + ' = ' + DD.bin(S.pp[r], 4);
+    }
+    for (k = 1; k <= 3; k++) { eqT[k].textContent = S.eq[k]; boxes[k].classList.toggle('hot', S.hot === k); }
+    for (b = 0; b < 8; b++) leds[b].set((S.led >> b) & 1);
+    pT.textContent = 'P = ' + DD.bin(S.led, 8) + ' = ' + S.led;
+    for (i = 0; i < 4; i++) {
+      var ai = (A >> i) & 1, bi = (B >> i) & 1;
+      aPin[i].set(ai); bPin[i].set(bi); bkA[i].set(ai); bkB[i].set(bi); setA[i](ai); setB[i](bi);
+    }
+
+    /* block view */
+    tA.textContent = 'A = ' + A; tB.textContent = 'B = ' + B; tP.textContent = 'P = ' + S.led;
+    DD.setHi(bA, A); DD.setHi(bB, B); DD.setHi(bP, S.led);
+    bBox.classList.toggle('hot', S.act > 0);
+    for (r = 0; r < 4; r++) for (c = r; c < r + 4; c++) DD.setVal(ppD[r][c], (S.pp[r] >> (c - r)) & 1);
+    var nb = S.done >= 2 ? S.done + 4 : 0, sv = S.done >= 2 ? S.R[S.done - 1] : 0;
+    sumL.textContent = S.done === 4 ? 'P' : S.done >= 2 ? 'Σ' + (S.done - 1) : '';
+    for (c = 0; c < 8; c++) {
+      if (c < nb) DD.setVal(sumD[c], (sv >> c) & 1);
+      else { sumD[c].textContent = ''; sumD[c].classList.remove('v0', 'v1'); }
+    }
+    for (r = 0; r < 4; r++) hl[r].classList.toggle('on', S.act === 1 || (S.act === 2 && r < 2) || (S.act > 2 && r === S.act - 1));
+    hlSum.classList.toggle('on', S.act > 2);
+    document.getElementById('bfn').textContent = DD.bin(A, 4) + ' × ' + DD.bin(B, 4) + ' = ' + DD.bin(A * B, 8);
+    document.getElementById('fn').textContent = 'A × B = ' + A + ' × ' + B + ' = ' + A * B;
+
+    /* stage table and status */
+    document.getElementById('v1').textContent = S.done >= 1 ? S.pp.join(', ') : '–';
+    for (k = 1; k <= 3; k++) document.getElementById('v' + (k + 1)).textContent = S.done > k ? S.eq[k] : '–';
+    DD.markRow(tt, S.act || S.done);
+    var st = document.getElementById('status');
+    if (S.act) st.textContent = STATUS[S.act];
+    else if (S.done === 4) st.textContent = 'Done: ' + A + ' × ' + B + ' = ' + S.led + '. Press Step to replay by stage.';
+    else if (S.done === 0) st.textContent = 'Inputs set. Press Step to start.';
+    else st.textContent = 'Stage ' + S.done + ' done. Press Step for stage ' + (S.done + 1) + '.';
+    stepBtn.textContent = S.done >= 4 && !S.act ? 'Step from start ⏵' : 'Step ' + Math.min(4, S.done + 1) + ' ⏵';
+  }
+
+  commitAll();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -13,7 +13,7 @@
     <a class="backlink" href="../index.html#full-adder">← All components</a>
     <p class="kicker">Combinational</p>
     <h1>Half &amp; Full Adder</h1>
-    <p>A full adder adds three bits: A, B and a carry-in Cin from the column to its right. It gives a sum bit S and a carry-out Cout. Here it is built from two half adders. The first adds A and B. The second adds that partial sum P to Cin. An OR gate merges the two carries, because at most one of them can be 1.</p>
+    <p>A full adder adds three bits, A, B and a carry-in Cin, giving a sum S and a carry-out Cout. Here it is built from two half adders and an OR gate.</p>
   </header>
 
   <section class="panel blockview">
@@ -24,10 +24,9 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>A full adder is one column of a pencil-and-paper addition. It adds the two bits in that column and the carry from the column to its right. The answer is 0 to 3, so it needs two bits: the sum S stays in this column and the carry Cout moves one column left.</p>
+      <p>One column of a paper addition. S stays in this column and Cout moves one column left.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>Flip any input here or in the gate-level circuit below; both views share the same signals.</p>
     </div>
   </section>
 
@@ -64,9 +63,9 @@
   </div>
 
   <section class="notes">
-    <div><h3>The half adder</h3><p>Adding two bits needs only two gates: <code>S = A⊕B</code> and <code>C = A·B</code>. The carry is 1 only for 1 + 1 = 10<sub>2</sub>. It has no input for a carry coming in, which is why it is only "half".</p></div>
-    <div><h3>The full adder adds a carry-in</h3><p>Every column of a multi-bit sum except the rightmost one also receives a carry. A second half adder adds Cin to the partial sum P, and <code>Cout = G1 + G2 = AB + Cin(A⊕B)</code>.</p></div>
-    <div><h3>Parity and majority</h3><p><code>S = A⊕B⊕Cin</code> is 1 when an odd number of the three bits are 1. Cout is the majority function: it is 1 when at least two of them are 1. Check both against the table.</p></div>
+    <div><h3>The half adder</h3><p><code>S = A⊕B</code> and <code>C = A·B</code>. It has no carry-in, so it is only "half".</p></div>
+    <div><h3>The full adder adds a carry-in</h3><p>A second half adder adds Cin to the partial sum P. At most one carry is 1, so an OR merges them: <code>Cout = AB + Cin(A⊕B)</code>.</p></div>
+    <div><h3>Parity and majority</h3><p>S is 1 when an odd number of inputs are 1. Cout is 1 when at least two are.</p></div>
   </section>
 </main>
 

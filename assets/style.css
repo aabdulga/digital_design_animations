@@ -81,6 +81,12 @@ img { max-width: 100%; }
 .scroll { overflow-x: auto; }
 .note { font-size: .86rem; color: var(--muted); margin: 10px 0 0; max-width: 72ch; }
 .note b, .note strong { color: var(--fg); font-weight: 500; }
+/* link to a related page; target="_top" so it also works inside the nav shell */
+.xlink {
+  display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; font-weight: 500; text-decoration: none;
+  color: var(--box); border: 1px solid var(--box); border-radius: 6px; padding: 5px 10px; margin-top: 10px;
+}
+.xlink:hover { background: color-mix(in srgb, var(--box) 10%, transparent); }
 
 /* explanatory cards under the illustration */
 .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -210,18 +216,20 @@ svg.sch { display: block; max-width: 100%; height: auto; font-family: var(--mono
 .sch .led.ctrl.hi { fill: var(--ctrl); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ctrl) 60%, transparent)); }
 
 /* animation helpers */
-.sch .pulse { fill: var(--hi); opacity: 0; }
 .sch .edge { stroke: var(--ctrl); stroke-width: 4; opacity: 0; fill: none; }
 .flash-once { animation: dd-flash .5s ease-out; }
 @keyframes dd-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
 
-/* signal beads (DD.token) and marching dashes on the active path (DD.flow) */
-.sch .token circle { fill: var(--hi); stroke: var(--panel); stroke-width: 1.5; }
-.sch .token.ctrl circle { fill: var(--ctrl); }
-.sch .token.v0 circle { fill: var(--wire); }   /* a 0 is grey even on a control line */
-.sch .token text { fill: #fff; font-weight: 600; }
-.sch .wire.flow { stroke-dasharray: 8 6; animation: dd-march .6s linear infinite; }
-@keyframes dd-march { to { stroke-dashoffset: -14; } }
+/* propagation (DD.token): the wire fills with the signal's color once, start to end, then fades
+   into the wire's own state. Every page uses this one effect; nothing loops. */
+.sch .sweep { fill: none; stroke: var(--hi); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+              pointer-events: none; transition: opacity .3s ease-out; }
+.sch .sweep.ctrl { stroke: var(--ctrl); }
+.sch .sweep.v0 { stroke: var(--muted); }       /* a 0 is grey even on a control line */
+.sch .sweep.out { opacity: 0; }
+/* active path (DD.flow): a static, slightly heavier stroke. Never animated. */
+.sch .wire.flow { stroke-width: 2.6; }
+.sch .wire.bus.flow { stroke-width: 4; }
 
 /* block view: the component as one symbol, shown first on every page */
 .blockview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 18px; align-items: center; }
@@ -247,5 +255,4 @@ svg.timing { display: block; max-width: none; font-family: var(--mono); }
 
 @media (prefers-reduced-motion: reduce) {
   .sch *, .flash-once { transition: none !important; animation-duration: .01s !important; }
-  .sch .wire.flow { animation: none; stroke-dasharray: none; }
 }

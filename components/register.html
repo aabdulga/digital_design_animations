@@ -17,9 +17,6 @@
   .sch .tap { fill: transparent; transition: fill .2s; }
   .sch .tap.sel { fill: var(--ctrl-soft); }
   /* the bit travelling from each mux into its flip-flop on the clock edge */
-  .sch .pulse.travel { animation: reg-travel .55s linear forwards; }
-  @keyframes reg-travel { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 1; transform: translateY(var(--dy)); } }
-  @media (prefers-reduced-motion: reduce) { .sch .pulse.travel { animation-duration: .01s; } }
 </style>
 </head>
 <body>
@@ -28,7 +25,7 @@
     <a class="backlink" href="../index.html#register">← All components</a>
     <p class="kicker">Sequential</p>
     <h1>Load/Clear Register</h1>
-    <p>A 3-bit multi-function register. Set <code>clr</code>, <code>ld</code> and the data bits, then pulse the clock to watch each 4×1 mux pick an input and the flip-flops capture it on the rising edge. The timing diagram at the bottom records every cycle.</p>
+    <p>A 3-bit register built from three 4×1 muxes and three flip-flops. Set <code>clr</code>, <code>ld</code> and D, then pulse the clock.</p>
   </header>
 
   <section class="panel blockview">
@@ -39,10 +36,9 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>A register stores a 3-bit word and changes it only on a rising clock edge. At each edge, clr and ld decide what it does: load the word on D, clear to 0, or keep the value it already holds.</p>
+      <p>Stores a 3-bit word that changes only on a rising clock edge. At each edge, clr and ld choose: load D, clear to 0, or hold.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>Change D, clr or ld here or in the detailed circuit below, then pulse the clock; both views share the same register.</p>
     </div>
   </section>
 
@@ -53,9 +49,9 @@
            aria-label="Three 4x1 muxes feeding three D flip-flops. Each mux has select s1 = clr and s0 = ld; its inputs are q (maintain), d (load), 0 (clear) and q (maintain). A common clock drives all three flip-flops."></svg>
       <div class="legend">
         <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>data at 1</span><span><i class="ctrl"></i>clr / ld / clk at 1</span>
-        <span>Click any input square to flip it; click clk to pulse.</span>
+        <span>Click clk to pulse</span>
       </div>
-      <p class="note">Mux select: <code>s1 = clr</code>, <code>s0 = ld</code>. Inputs: <code>i0 = q</code> (maintain), <code>i1 = d</code> (load), <code>i2 = 0</code> (clear), <code>i3 = q</code> (maintain). The shaded input is the one each mux passes to <code>y</code>.</p>
+      <p class="note">Select is <code>clr ld</code>; the shaded input is the one each mux passes on.</p>
     </section>
 
     <section class="panel ctl">
@@ -87,20 +83,20 @@
           <tr class="pick" data-k="11"><td>1</td><td>1</td><td class="sep">Maintain (i3)</td></tr>
         </tbody>
       </table>
-      <p class="note" style="margin:0">Click a row to set clr and ld. The example sequence applies D = 6, 7, 5, 2, 4 with a different clr/ld pair at each edge.</p>
+      <p class="note" style="margin:0">Click a row to set clr and ld.</p>
     </section>
   </div>
 
   <section class="panel scroll">
     <h2>Timing diagram</h2>
     <svg id="tim" role="img" aria-label="Timing diagram of D, clr, ld, clk and Q"></svg>
-    <p class="note">Each column is one clock cycle. Q changes only on the rising edge, according to the clr/ld values at that moment.</p>
+    <p class="note">One column per clock cycle.</p>
   </section>
 
   <section class="notes">
-    <div><h3>One mux per bit</h3><p>Every flip-flop loads on every clock edge. What it loads is chosen by its 4×1 mux: its own q (so it keeps its value), the new data bit d, or a constant 0. The same clr/ld pair drives all three muxes, so the bits always act together.</p></div>
-    <div><h3>Clear is synchronous</h3><p>Setting <code>clr</code> does nothing on its own. The register only becomes 0 at the next rising edge, when the flip-flops capture the 0 on input i2. Between edges Q never changes, whatever clr, ld and D do.</p></div>
-    <div><h3>clr = ld = 1</h3><p>Input i3 is wired back to q, so asserting both controls maintains the value. Other designs give one control priority instead (for example clear wins); that only changes what is wired to i3.</p></div>
+    <div><h3>One mux per bit</h3><p>Every flip-flop loads on every edge. Its mux picks what: its own q, the new bit d, or 0. One clr/ld pair drives all three muxes.</p></div>
+    <div><h3>Clear is synchronous</h3><p>Setting <code>clr</code> does nothing until the next rising edge. Between edges Q never changes.</p></div>
+    <div><h3>clr = ld = 1</h3><p>Input i3 is wired to q, so both controls at 1 hold the value. Wiring 0 to i3 instead would make clear win.</p></div>
   </section>
 </main>
 
@@ -161,8 +157,7 @@
     /* mux y -> flip-flop D */
     wire('y' + i, [[cx, Y.mux + MH], [cx, Y.ff]]);
     p.yval = DD.text(svg, cx + 10, Y.mux + MH + 25, '0', 'lbl val', 'start');
-    p.pulse = DD.el('circle', { cx: cx, cy: Y.mux + MH + 6, r: 6, 'class': 'pulse' }, svg);
-    p.pulse.style.setProperty('--dy', (Y.ff - Y.mux - MH - 12) + 'px');
+    p.yPath = 'M' + cx + ',' + (Y.mux + MH) + 'V' + Y.ff;
 
     /* D flip-flop */
     p.ff = DD.block(svg, cx - 55, Y.ff, 110, FH, { title: 'D FF', clk: 52 });
@@ -238,7 +233,7 @@
     DD.flow(bInD, k === '01'); DD.flow(bInClr, k === '10'); DD.flow(bLoop, k === '00' || k === '11');
     if (!banim) { showCell(qv()); showOut(qv()); }
     var bfn = document.getElementById('bfn');
-    bfn.textContent = 'clr ld = ' + k + ' → ' + fnName[k] + ': next edge Q ← ' +
+    bfn.textContent = 'clr ld = ' + k + ' → ' + fnName[k] + ', Q ← ' +
       (k === '01' ? 'D = ' + d : k === '10' ? '0' : 'Q = ' + qv());
   }
   /* clock edge first, then the chosen value moves into the cell, then Q follows */
@@ -304,12 +299,12 @@
     render();
     animateBlock(rec.clr + '' + rec.ld, next[0] * 4 + next[1] * 2 + next[2]);
     DD.restart(edge, 'flash-once');
-    parts.forEach(function (p) { p.ff.hot(1); DD.restart(p.pulse, 'travel'); });
+    parts.forEach(function (p, i) { p.ff.hot(1); DD.token(svg, p.yPath, { value: next[i], dur: 500 }); });
     return new Promise(function (res) {
       setTimeout(function () {
         if (!hist.length) q0 = qv();
         Q = next; rec.q = qv(); hist.push(rec);
-        parts.forEach(function (p) { p.ff.hot(0); p.pulse.classList.remove('travel'); });
+        parts.forEach(function (p) { p.ff.hot(0); });
         busy = false; render(); res();
       }, 600);
     });

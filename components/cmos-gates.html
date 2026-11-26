@@ -39,7 +39,7 @@
     <a class="backlink" href="../index.html#cmos-gates">← All components</a>
     <p class="kicker">Foundations</p>
     <h1>Logic Gates from Transistors</h1>
-    <p>A CMOS gate has two transistor networks. A pull-up network of PMOS transistors can connect the output to V<sub>DD</sub> (logic 1); a pull-down network of NMOS transistors can connect it to GND (logic 0). For every input combination exactly one of them conducts.</p>
+    <p>A CMOS gate has a PMOS pull-up network to V<sub>DD</sub> and an NMOS pull-down network to GND. For every input, exactly one of them conducts.</p>
   </header>
 
   <section class="panel blockview">
@@ -59,7 +59,7 @@
       <table class="tt" id="tt"><thead></thead><tbody></tbody></table>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>Click a row, a pin, or an input button below. The block view and the transistor circuit share the same inputs.</p>
+      <p>Click a row or a pin to set the inputs.</p>
     </div>
   </section>
 
@@ -71,7 +71,7 @@
       <p class="note" id="pnote"></p>
       <div class="legend">
         <span><i class="lo"></i>logic 0</span><span><i class="hi"></i>logic 1, conducting channel</span>
-        <span>Shaded: the conducting path. Click an input square to flip it.</span>
+        <span>Shaded: conducting path.</span><span>Click an input square to flip it.</span>
       </div>
     </section>
 
@@ -84,14 +84,14 @@
       <div class="fn" id="fn"></div>
       <div class="row"><button class="btn" id="step">Next input ⏵</button></div>
       <p class="note" style="margin:0" id="count"></p>
-      <p class="note" style="margin:0">A PMOS conducts when its gate is 0, an NMOS when its gate is 1. Watch the gate beads switch the transistors first; then charge flows along the shaded path, filling the output node from V<sub>DD</sub> or draining it to GND.</p>
+      <p class="note" style="margin:0">PMOS is on at 0, NMOS at 1.</p>
     </section>
   </div>
 
   <section class="notes">
-    <div><h3>Complementary networks</h3><p>The pull-down network is the dual of the pull-up: transistors in series in one are in parallel in the other. NAND has PMOS in parallel and NMOS in series; NOR is the reverse. So whenever one network conducts, the other is open, and no current flows from V<sub>DD</sub> to GND at rest.</p></div>
-    <div><h3>NAND and NOR come first</h3><p>A single CMOS stage always inverts: a 1 on a gate can only turn on an NMOS, which pulls down. So NAND and NOR are the natural gates. AND and OR need an extra inverter: 2 transistors for NOT, 4 for NAND and NOR, 6 for AND and OR.</p></div>
-    <div><h3>Where these appear next</h3><p>The AND and OR gates in the multiplexer, decoder and adders on the next pages are built exactly this way: a NAND or NOR stage followed by an inverter, or folded into larger NAND-NAND logic by the chip designer.</p></div>
+    <div><h3>Complementary networks</h3><p>Series in one network means parallel in the other: NAND has parallel PMOS and series NMOS, NOR the reverse. No current flows from V<sub>DD</sub> to GND at rest.</p></div>
+    <div><h3>NAND and NOR come first</h3><p>One CMOS stage always inverts, so NAND and NOR are the natural gates. AND and OR add an inverter: 6 transistors instead of 4.</p></div>
+    <div><h3>Where these appear next</h3><p>The AND and OR gates on the next pages are built this way, or merged into NAND-NAND logic.</p></div>
   </section>
 </main>
 
@@ -272,7 +272,7 @@
     }).join('<br>');
   }
 
-  /* inputs switch the transistors (gate beads), then charge flows along the conducting path into or out of the node,
+  /* inputs switch the transistors (gate signals propagate), then charge flows along the conducting path into or out of the node,
      then the next stage, then the lamp. A newer change cancels an older animation. */
   async function animate() {
     var my = ++gen, tgt = evaluate(TYPE, A, B);
@@ -292,12 +292,7 @@
       if (disp.v[n] !== nv) {
         var paths = (nv ? st.up : st.dn).filter(active).map(function (r) { return r.d; });
         if (n in gauges) { disp.lvl[n] = nv; paint(); }
-        var flows = [];
-        for (var k = 0; k < 3; k++) {
-          paths.forEach(function (d) { flows.push(DD.token(svg, d, { dur: 900, r: 5 })); });
-          await DD.sleep(170); if (my !== gen) return;
-        }
-        await Promise.all(flows); if (my !== gen) return;
+        await Promise.all(paths.map(function (d) { return DD.token(svg, d, { value: nv, dur: 600 }); })); if (my !== gen) return;
         disp.v[n] = nv; paint();
         await DD.sleep(150); if (my !== gen) return;
       }

@@ -13,7 +13,7 @@
     <a class="backlink" href="../index.html#encoder">← All components</a>
     <p class="kicker">Combinational</p>
     <h1>4-to-2 Priority Encoder</h1>
-    <p>An encoder does the reverse of a decoder: it reports which input line is active as a binary number. A priority encoder accepts any pattern of inputs and reports the highest-numbered active one; D3 wins over everything. The valid output V says whether any input is active at all.</p>
+    <p>An encoder reports which input is active as a binary number. A priority encoder reports the highest active input, so any pattern is allowed.</p>
   </header>
 
   <section class="panel blockview">
@@ -24,10 +24,9 @@
     </div>
     <div class="say">
       <h2>What it does</h2>
-      <p>Several request lines may be on at once. The encoder picks the highest-numbered active line, ignores the ones below it, and outputs that line's number in binary on Y1 Y0. V = 1 says "some line is active".</p>
+      <p>The highest active line wins and its number appears on Y1 Y0. V = 1 means some line is active.</p>
       <div class="fn" id="bfn"></div>
       <div class="row"><button class="btn primary" id="bplay">Animate ⏵</button></div>
-      <p>Flip any input here or in the gate-level circuit below; both views share the same signals.</p>
     </div>
   </section>
 
@@ -67,14 +66,14 @@
           <tr class="pick" data-k="3"><td>1</td><td class="x">X</td><td class="x">X</td><td class="x">X</td><td class="sep">1</td><td>1</td><td class="sep">1</td></tr>
         </tbody>
       </table>
-      <p class="note" style="margin:0">Click a row to load an example input. X means "either value".</p>
+      <p class="note" style="margin:0">Click a row to load an example. X means either value.</p>
     </section>
   </div>
 
   <section class="notes">
-    <div><h3>Why priority?</h3><p>A plain encoder assumes exactly one input is 1; with two 1s its output is meaningless (D1 and D2 together would give 11). Priority makes every input pattern defined: lower inputs are ignored. Equations: <code>Y1 = D3 + D2</code>, <code>Y0 = D3 + D2'·D1</code>.</p></div>
-    <div><h3>Why V is needed</h3><p>Both "only D0 active" and "nothing active" put 00 on Y. The valid bit <code>V = D3 + D2 + D1 + D0</code> tells them apart; when V = 0, Y is a don't-care.</p></div>
-    <div><h3>Where it is used</h3><p>Interrupt controllers use one to pick the most urgent pending request. Keyboard scanners use one to turn a pressed key line into a key code, even if several keys are held.</p></div>
+    <div><h3>Why priority?</h3><p>A plain encoder breaks when two inputs are 1. Priority ignores the lower ones: <code>Y1 = D3 + D2</code>, <code>Y0 = D3 + D2'·D1</code>.</p></div>
+    <div><h3>Why V is needed</h3><p>"Only D0" and "nothing" both give Y = 00. <code>V = D3 + D2 + D1 + D0</code> tells them apart.</p></div>
+    <div><h3>Where it is used</h3><p>Interrupt controllers use one to pick the most urgent request.</p></div>
   </section>
 </main>
 
