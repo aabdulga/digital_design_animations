@@ -43,7 +43,7 @@
     <a class="backlink" href="../index.html#fpga">← All components</a>
     <p class="kicker">Programmable Logic</p>
     <h1>Inside an FPGA</h1>
-    <p>An FPGA is a grid of logic blocks and wires that becomes your circuit when you load bits into it. Eight scenes go from the chip down to one transistor, then build two circuits.</p>
+    <p>An FPGA is a grid of logic blocks and wires that becomes your circuit when you load bits into it. Eight scenes go from the chip down to one switch, then build two circuits.</p>
   </header>
 
   <nav class="tabs" id="chips" aria-label="Scenes"></nav>
@@ -73,7 +73,7 @@
   <section class="notes">
     <div><h3>A LUT is memory</h3><p>A k-input LUT stores 2<sup>k</sup> bits, so it can be any k-input function. Current chips use 6-input LUTs.</p></div>
     <div><h3>Flip-flops hold state</h3><p>Each LUT has a flip-flop beside it, and one mux bit picks the direct or the clocked output.</p></div>
-    <div><h3>Routing is most of the chip</h3><p>Every switch is a pass transistor or mux set by one bit. Wiring takes more area than the logic.</p></div>
+    <div><h3>Routing is most of the chip</h3><p>Every switch is a mux set by config bits. Wiring takes more area than the logic.</p></div>
     <div><h3>Configuration is just bits</h3><p>Every LUT cell, mux and switch is an SRAM bit. The bitstream writes them all at start-up.</p></div>
   </section>
 </main>
@@ -202,7 +202,6 @@ function sSlice(t){
  return o;
 }
 
-const ZP={NE:[697,193],ES:[697,307],SW:[583,307],WN:[583,193],WE:[580,250],NS:[640,190]};
 function sSB(t,k){
  const ys=[180,240,300],xs=[160,220,280];
  const mid=[[],[['W','N']],[['W','E']],[['W','N'],['W','S']]][k]||[];
@@ -215,46 +214,42 @@ function sSB(t,k){
  o+=`<circle cx="220" cy="240" r="17" fill="none" stroke="${K}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
  o+=T(220,50,'N',{a:'middle',w:700})+T(220,446,'S',{a:'middle',w:700})+T(28,245,'W',{a:'middle',w:700})+T(414,245,'E',{a:'middle',w:700});
  o+=T(40,170,'3 wires per side',{s:12,f:M});
- const cx=640,cy=250,on=new Set(mid.map(([a,b])=>[a,b].sort().join('')));
- const tp={N:[640,135],E:[755,250],S:[640,365],W:[525,250]};
- let z=`<circle cx="${cx}" cy="${cy}" r="148" fill="${P}" stroke="${K}" stroke-width="1.5" stroke-dasharray="4 3"/>`+T(cx,88,'middle junction, zoomed in',{a:'middle',s:14,w:600});
- const pairs=[['N','E','NE'],['E','S','ES'],['S','W','SW'],['W','N','WN'],['W','E','WE'],['N','S','NS']];
- pairs.forEach(([a,b,id])=>{const act=on.has([a,b].sort().join(''));const c=act?V:G,w=act?3:2;
-  if(id==='NS')z+=`<path d="M640,135 L640,${cy-8} A8,8 0 0 1 640,${cy+8} L640,365" fill="none" stroke="${c}" stroke-width="${w}"/>`;else z+=W([tp[a],tp[b]],c,w)});
- pairs.forEach(([a,b,id])=>{const act=on.has([a,b].sort().join(''));const[x,y]=ZP[id];z+=`<rect x="${x-11}" y="${y-11}" width="22" height="22" rx="4" fill="${act?B:BG}" stroke="${act?B:M}" stroke-width="1.5"/>`+T(x,y+4.5,act?1:0,{a:'middle',s:12,w:700,f:act?BG:M,cls:'n'})});
- Object.entries(tp).forEach(([kk,[x,y]])=>{z+=dot(x,y,kk==='W'&&k>0?V:K,5)});
- z+=T(640,126,'N',{a:'middle',w:700})+T(640,388,'S',{a:'middle',w:700})+T(511,255,'W',{a:'end',w:700})+T(768,255,'E',{w:700});
+ /* modern switch box: every outgoing wire has its own mux; 2 config bits pick the incoming side (00 = unused) */
+ const ORD={N:['E','S','W'],E:['S','W','N'],S:['W','N','E'],W:['N','E','S']};
+ const pick={};mid.forEach(([a,b])=>pick[b]=ORD[b].indexOf(a)+1);
+ let z=box(478,70,316,380,{f:P,s:K,rx:10,x:'stroke-dasharray="4 3"'})+T(636,96,'middle junction: one mux per outgoing wire',{a:'middle',s:13,w:600});
+ ['N','E','S','W'].forEach((o2,r)=>{const cy=145+r*82,p=pick[o2]||0,live=p>0;
+  ORD[o2].forEach((src,q)=>{const y=cy+(q-1)*16,hot=src==='W'&&k>0;
+   z+=T(526,y+4,src,{a:'end',s:12,w:700,f:hot?V:M})+W([[532,y],[560,y]],hot?V:G,hot?2.6:1.6)});
+  z+=`<polygon points="560,${cy-30} 592,${cy-18} 592,${cy+18} 560,${cy+30}" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`;
+  if(live)z+=W([[562,cy+(p-2)*16],[590,cy]],V,2.4);
+  z+=W([[592,cy],[650,cy]],live?V:G,live?3:1.8)+T(656,cy+5,'to '+o2,{s:13,w:700,f:live?V:K});
+  z+=W([[576,cy+24],[576,cy+34],[700,cy+34],[700,cy+12]],B,1.2)+cell(700,cy-10,22,20,p>>1,{fs:11})+cell(724,cy-10,22,20,p&1,{fs:11});
+ });
+ z+=T(723,128,'bits',{a:'middle',s:11,f:M});
  return o+F('zoom',z);
 }
 
 function inv(x,y,d){const e=x+d*28;return `<polygon points="${x},${y-14} ${x},${y+14} ${e},${y}" fill="${BG}" stroke="${K}" stroke-width="1.5"/><circle cx="${x+d*32}" cy="${y}" r="4" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`}
 function sSw(t,k){
- const bit=k===0?0:1,a=Math.floor(t)%2,bv=bit&&a;let ps='',sr='';
- ps+=T(230,60,'Pass transistor',{a:'middle',s:15,w:700});
- ps+=W([[40,150],[190,150],[190,176]],wc(a),3)+W([[420,150],[270,150],[270,176]],bit?wc(bv):G,3);
- ps+=T(40,138,`wire A = ${a}`,{s:14,w:700,f:tc(a)})+T(420,138,bit?`wire B = ${bv}`:'wire B: cut off',{s:14,w:700,a:'end',f:bit?wc(bv):M});
- ps+=W([[180,179],[280,179]],bit?V:K,4)+W([[180,193],[280,193]],bit?B:K,3);
- ps+=T(296,198,bit?'ON':'OFF',{s:16,w:700,f:bit?V:M});
- const gc=bit?B:K;
- sr+=W([[230,193],[230,256],[290,256],[290,290]],gc,2.2);
- sr+=box(150,266,170,110,{f:P,rx:8})+T(235,262,'',{});
- sr+=W([[231,290],[290,290],[290,350],[267,350]],bit?B:K,2)+W([[229,350],[176,350],[176,290],[195,290]],bit?K:B,2);
- sr+=inv(195,290,1)+inv(265,350,-1);
- sr+=dot(290,290,gc,4)+T(300,318,`stores ${bit}`,{s:13,w:700,f:B});
- sr+=W([[60,322],[176,322]],M,1.6,'stroke-dasharray="4 3"')+dot(176,322,M,3)+T(60,312,'written at config',{s:12,f:M});
- sr+=cell(186,394,90,32,bit,{fs:15})+T(231,446,'SRAM config bit',{a:'middle',s:13,f:M});
- let o=F('pass',ps)+F('sram',sr)+W([[460,40],[460,450]],G,1.5);
- const sel=Math.floor(t/1.5)%4,rate=[1,2,.5,1.5],vals=rate.map((r,i)=>(Math.floor(t*r)+i)%2);
- let m=T(630,60,'Routing mux (newer chips)',{a:'middle',s:15,w:700});
- const ys=[110,150,190,230];
- ys.forEach((y,i)=>{m+=W([[490,y],[580,y]],i===sel?wc(vals[i]):G,i===sel?3:2)+T(486,y+4,`w${i}`,{a:'end',s:12,f:M})});
- m+=`<polygon points="580,90 620,110 620,230 580,250" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[582,ys[sel]],[618,170]],wc(vals[sel]),2.5);
- m+=W([[620,170],[650,170]],wc(vals[sel]),3)+`<polygon points="650,154 650,186 678,170" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[678,170],[780,170]],wc(vals[sel]),3)+T(780,160,'output wire',{a:'end',s:12,f:M});
- m+=T(664,206,'buffer',{a:'middle',s:12,f:M});
- m+=W([[589,247],[589,280]],B,1.6)+W([[611,236],[611,280]],B,1.6);
- m+=cell(578,280,22,20,sel>>1,{fs:12})+cell(600,280,22,20,sel&1,{fs:12});
- m+=T(600,322,`config bits ${sel>>1}${sel&1} → pick w${sel}`,{a:'middle',s:14,w:700,f:B});
- return o+F('mux',m);
+ const sel=k===0?0:2,rate=[1,2,.5,1.5],vals=rate.map((r,i)=>(Math.floor(t*r)+i)%2),v=vals[sel],b1=sel>>1,b0=sel&1;
+ const ys=[100,150,200,250];let m='',bf='',bits='',sr='';
+ m+=T(330,48,'Routing mux',{a:'middle',s:15,w:700});
+ ys.forEach((y,i)=>{const on=i===sel;m+=W([[70,y],[300,y]],on?wc(vals[i]):G,on?3:2)+T(62,y+5,`w${i}`,{a:'end',s:13,w:600,f:on?tc(vals[i]):M})+T(306,y+4,i,{s:10,f:M,cls:'n'})});
+ m+=`<polygon points="300,70 360,100 360,250 300,280" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[302,ys[sel]],[358,175]],wc(v),2.6);
+ m+=W([[360,175],[400,175]],wc(v),3);
+ bf+=`<polygon points="400,155 400,195 434,175" fill="${BG}" stroke="${K}" stroke-width="1.5"/>`+W([[434,175],[780,175]],wc(v),3);
+ bf+=T(417,216,'buffer',{a:'middle',s:12,f:M})+T(780,163,`output wire = ${v}`,{a:'end',s:13,w:700,f:tc(v)});
+ bits+=W([[318,271],[318,300]],B,1.6)+W([[342,259],[342,300]],B,1.6)+cell(305,300,26,22,b1,{fs:12})+cell(331,300,26,22,b0,{fs:12});
+ bits+=T(331,346,`config bits ${b1}${b0} → pass w${sel}`,{a:'middle',s:14,w:700,f:B});
+ const dx=420,c=b0;
+ sr+=T(655,256,'each bit is one SRAM cell',{a:'middle',s:13,w:600});
+ sr+=box(570,266,170,110,{f:P,rx:8});
+ sr+=W([[231+dx,290],[290+dx,290],[290+dx,350],[267+dx,350]],c?B:K,2)+W([[229+dx,350],[176+dx,350],[176+dx,290],[195+dx,290]],c?K:B,2);
+ sr+=inv(195+dx,290,1)+inv(265+dx,350,-1)+dot(290+dx,290,c?B:K,4)+T(720,398,`stores ${c}`,{a:'end',s:13,w:700,f:B});
+ sr+=W([[357,311],[540,311],[540,320],[570,320]],M,1.6,'stroke-dasharray="4 3"');
+ sr+=W([[600,440],[600,376]],M,1.6,'stroke-dasharray="4 3"')+T(608,436,'written at power-up',{s:12,f:M});
+ return F('mux',m)+F('buf',bf)+F('bits',bits)+F('sram',sr);
 }
 
 /* configuration chain */
@@ -331,16 +326,16 @@ const S=[
   ['A flip-flop copies its input only on the rising clock edge, then holds it.',['dA','dB','ffA','ffB','clk']],
   ['Top lane: mux bit 1 takes the flip-flop, a registered output.',['dA','ffA','qA','muxA','outA','clk']],
   ['Bottom lane: mux bit 0 skips the flip-flop, so the output follows the LUT.',['dB','byB','muxB','outB']]]},
- {n:'Switch box',d:5,f:sSB,i:'Where channels cross, a switch box joins a wire to a wire on another side.',s:[
-  ['Three wires arrive on each side, and every switch is off.','*'],
-  ['One switch on: the signal from the west turns north.','*'],
-  ['Change that switch\'s bit and the signal goes straight east.','*'],
-  ['Two switches on: one signal splits north and south.','*']]},
- {n:'Inside a switch',d:6,f:sSw,i:'Each switch is one transistor, controlled by one bit of memory.',s:[
-  ['Bit 0: the transistor is off, so wire B is cut off.',['pass','sram']],
-  ['Bit 1: the transistor is on, so wire A drives wire B.',['pass','sram']],
-  ['The bit lives in an SRAM cell, two inverters holding each other\'s value.',['sram']],
-  ['Newer chips use a mux: config bits pick one wire and a buffer drives it.',['mux']]]},
+ {n:'Switch box',d:5,f:sSB,i:'Where channels cross, each outgoing wire has a mux that picks which incoming wire drives it.',s:[
+  ['Three wires arrive on each side; every mux is set to 00, unused.','*'],
+  ['The N mux picks W: the signal from the west turns north.','*'],
+  ['Set the E mux instead and the signal goes straight east.','*'],
+  ['Two muxes pick W: one signal fans out north and south.','*']]},
+ {n:'Inside a switch',d:6,f:sSw,i:'A routing switch is a mux whose select lines come from config bits.',s:[
+  ['Four wires arrive; config bits 00 make the mux pass w0.',['mux','bits']],
+  ['Change the bits to 10 and the mux passes w2 instead.',['mux','bits']],
+  ['A buffer drives the output wire at full strength.',['mux','buf']],
+  ['Each config bit is an SRAM cell: two inverters holding each other\'s value.',['bits','sram']]]},
  {n:'Configuration',d:5,f:sCfg,i:'At power-up a bitstream fills every LUT, mux and switch bit.',s:[
   ['The bitstream enters the config port one bit per clock.','*'],
   ['Each cell passes its bit to the next until every cell is full.','*'],
